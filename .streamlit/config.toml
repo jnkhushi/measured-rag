@@ -4,3 +4,11 @@
 
 [browser]
 gatherUsageStats = false
+
+[server]
+# Server-side cap (MB) on any st.file_uploader request body; Streamlit rejects
+# larger uploads with HTTP 413 before the app sees them (default 200). 10 MB
+# equals the local app's existing document limit (file_validation.py), so local
+# uploads that were accepted before are still accepted. The public demo's own
+# per-file limit for visitor PDFs is stricter (5 MB, enforced in the app).
+maxUploadSize = 10

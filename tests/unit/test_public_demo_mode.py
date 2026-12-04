@@ -292,7 +292,8 @@ def test_public_app_end_to_end(public):
     at.run()
     assert not at.exception and not at.error
     nav = at.sidebar.radio[0]
-    pages = ("Dashboard", "Knowledge Base", "Document Management", "Ask Documents", "Benchmark Lab")
+    pages = ("Dashboard", "Knowledge Base", "Document Management", "Ask Documents", "Benchmark Lab",
+             "Try with your own PDF")
     seen = {}
     for label in nav.options:
         nav.set_value(label).run()
@@ -305,10 +306,15 @@ def test_public_app_end_to_end(public):
         assert "local_path" not in low and "local path" not in low, label
         for root in {str(REPO), REPO.as_posix(), str(Path.home())}:
             assert root.lower() not in low, (label, root)
-        assert not at.get("file_uploader"), label
+        if "Try with your own PDF" in label:
+            # The only uploader: the visitor-isolated temporary workspace.
+            assert len(at.get("file_uploader")) == 1, label
+        else:
+            assert not at.get("file_uploader"), label
         assert not [b for b in at.button if b.label == "Run Benchmark"], label
 
-    assert len(seen) == 5
+    assert len(seen) == 6
+    assert "temporary" in seen["Try with your own PDF"] and "confidential" in seen["Try with your own PDF"]
     assert "read-only" in seen["Document Management"]
     assert "historical" in seen["Dashboard"].lower() and "historical" in seen["Benchmark Lab"].lower()
     assert "Local path" not in seen["Knowledge Base"]

@@ -53,6 +53,29 @@ PAGE_RENDERERS = {
     "Ask Documents": ask_documents.render,
     "Benchmark Lab": benchmark_lab.render,
 }
+# Public demo only: a separate, visitor-isolated temporary workspace. It never
+# touches the NIST index or the local document-management store.
+PUBLIC_PDF_LABEL = "✦  Try with your own PDF"
+PUBLIC_PDF_PAGE = "Try with your own PDF"
+
+
+def page_options(read_only: bool) -> dict[str, str]:
+    options = dict(PAGE_OPTIONS)
+    if read_only:
+        options[PUBLIC_PDF_LABEL] = PUBLIC_PDF_PAGE
+    return options
+
+
+def render_page(page: str, read_only: bool) -> None:
+    if page == PUBLIC_PDF_PAGE:
+        if not read_only:  # never reachable outside the public demo
+            st.error("This page is available only in the public demo.")
+            return
+        from app.ui.pages import pdf_playground
+
+        pdf_playground.render()
+        return
+    PAGE_RENDERERS[page]()
 
 
 def main() -> None:
@@ -90,13 +113,15 @@ def main() -> None:
         )
         st.markdown('<div class="mr-divider"></div>', unsafe_allow_html=True)
 
+        read_only = is_read_only(paths)
+        options = page_options(read_only)
         selected_label = st.radio(
             "Navigation",
-            options=list(PAGE_OPTIONS.keys()),
+            options=list(options.keys()),
             index=0,
             label_visibility="collapsed",
         )
-        page = PAGE_OPTIONS[selected_label]
+        page = options[selected_label]
 
         st.markdown('<div class="mr-divider"></div>', unsafe_allow_html=True)
         st.markdown(
@@ -134,7 +159,9 @@ def main() -> None:
         if is_read_only(paths):
             st.markdown(
                 '<div class="mr-kpi-note" style="margin-top:0.5rem;">Public read-only demo · '
-                f"{corpus_label(paths)}. Uploads, benchmarks and reports are disabled.</div>",
+                f"{corpus_label(paths)}. The NIST corpus cannot be changed; benchmarks and "
+                "reports are disabled. Your own PDFs: see “Try with your own PDF” "
+                "(temporary, private to your session).</div>",
                 unsafe_allow_html=True,
             )
         else:
@@ -145,7 +172,7 @@ def main() -> None:
             )
 
     render_app_header(page_title=page)
-    PAGE_RENDERERS[page]()
+    render_page(page, read_only)
 
 
 if __name__ == "__main__":

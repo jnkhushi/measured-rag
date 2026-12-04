@@ -21,3 +21,7 @@ python-dotenv==1.2.4
 PyYAML==6.0.3
 SQLAlchemy==2.1.8
 streamlit==1.67.0
+# "Try with your own PDF" (temporary, visitor-isolated): pure-Python PDF text
+# extraction, no system packages. Not in requirements.lock.txt; the page reports
+# that PDF processing is unavailable when pypdf is missing.
+pypdf==7.2.0
