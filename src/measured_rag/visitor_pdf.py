@@ -45,6 +45,14 @@ from measured_rag.domain.entities import Chunk, Document, SourceProvenance
 from measured_rag.embeddings.hashing import HashingEmbedder
 from measured_rag.indexing.local_store import LocalVectorStore
 from measured_rag.observability import emit_event, get_logger
+from measured_rag.visitor_pdf_text import (
+    OVERVIEW_LABEL,
+    QUESTION_OVERVIEW,
+    QUESTION_VAGUE,
+    build_overview,
+    classify_question,
+    normalize_page_text,
+)
 
 _LOGGER = get_logger(__name__)
 _WORKER_PATH = Path(__file__).resolve().with_name("_pdf_extract_worker.py")
@@ -95,6 +103,10 @@ ERROR_MESSAGES = {
     "empty_question": "Enter a question.",
     "no_documents": "Upload a PDF before asking questions.",
     "question_limit": "Question limit reached for this session. Start a fresh session to continue.",
+    "vague_question": (
+        "Please ask a more specific question (for example, name a topic, term or section), "
+        "or ask for an overview, such as \"What is this document about?\""
+    ),
 }
 
 
@@ -275,6 +287,8 @@ class VisitorDocument:
     char_count: int
     chunk_count: int
     truncated: bool
+    # Extracted characters charged to the workspace text budget (before normalisation).
+    budget_chars: int = 0
 
 
 @dataclass
@@ -285,6 +299,11 @@ class ChatTurn:
     refusal_reason: str | None
     citations: list[str]
     evidence: list[dict[str, Any]] = field(default_factory=list)
+    # "retrieval": hybrid retrieval + shared extractive generator and reliability policy.
+    # "overview": positional selection from opening/summary sections (see visitor_pdf_text).
+    mode: str = "retrieval"
+    # The retrieval rank-1 passage, shown even when the answer did not select it.
+    top_passage: dict[str, Any] | None = None
 
 
 def _expire_callback(ref: weakref.ReferenceType) -> None:
@@ -360,7 +379,8 @@ class VisitorWorkspace:
 
     # -- documents --
     def total_chars(self) -> int:
-        return sum(d.char_count for d in self.documents.values())
+        """Characters charged to the text budget (extracted text, before normalisation)."""
+        return sum(max(d.budget_chars, d.char_count) for d in self.documents.values())
 
     def add_pdf(self, filename: Any, data: bytes) -> VisitorDocument:
         limits = self.limits
@@ -395,12 +415,22 @@ class VisitorWorkspace:
                     _release_active(self._slot)
             raise VisitorPdfError("no_text", limits)
 
+        # Undo PDF layout artefacts (wrapped lines, control-character bullets)
+        # before chunking; page boundaries are kept. Re-apply the text budget,
+        # since Unicode normalisation can expand ligatures.
+        pages: list[str] = []
+        remaining = budget
+        for raw_page in extracted.pages:
+            text = normalize_page_text(raw_page)[: max(0, remaining)]
+            pages.append(text)
+            remaining -= len(text)
+
         doc_id = f"pdf-{secrets.token_hex(8)}"
         name = sanitize_display_name(filename)
         chunker = FixedSizeChunker()
         embedder = HashingEmbedder()
         chunks: list[Chunk] = []
-        for page_no, text in enumerate(extracted.pages, start=1):
+        for page_no, text in enumerate(pages, start=1):
             if not text.strip():
                 continue
             page_doc = Document(id=f"{doc_id}-p{page_no}", content=text)
@@ -421,10 +451,11 @@ class VisitorWorkspace:
             display_name=name,
             size_bytes=size,
             page_count=extracted.page_count,
-            pages_indexed=len(extracted.pages),
-            char_count=sum(len(p) for p in extracted.pages),
+            pages_indexed=len(pages),
+            char_count=sum(len(p) for p in pages),
             chunk_count=len(chunks),
             truncated=extracted.truncated_pages or extracted.truncated_chars,
+            budget_chars=sum(len(p) for p in extracted.pages),
         )
         with self._lock:
             if self.expired:
@@ -467,11 +498,17 @@ class VisitorWorkspace:
                 raise VisitorPdfError("no_documents", limits)
             if self.questions_asked >= limits.max_questions:
                 raise VisitorPdfError("question_limit", limits)
+            kind = classify_question(q)
+            if kind == QUESTION_VAGUE:
+                raise VisitorPdfError("vague_question", limits)
             self.questions_asked += 1
             self.touch()
-            result = run_local_query(q, strategy="hybrid_rrf", store=self.index, top_k=limits.top_k)
             names = {d.doc_id: d.display_name for d in self.documents.values()}
-            turn = _build_turn(q, result, names)
+            if kind == QUESTION_OVERVIEW:
+                turn = _build_overview_turn(q, self.index.all_chunks(), names, limits.top_k)
+            else:
+                result = run_local_query(q, strategy="hybrid_rrf", store=self.index, top_k=limits.top_k)
+                turn = _build_turn(q, result, names)
             self.chat.append(turn)
             del self.chat[: max(0, len(self.chat) - limits.max_chat_turns)]
             return turn
@@ -497,6 +534,7 @@ def _build_turn(question: str, result: dict[str, Any], names: dict[str, str]) ->
                 "text": str(ev.get("text") or "")[:2000],
             }
         )
+    top = next((e for e in evidence if e.get("rank") == 1), None)
     return ChatTurn(
         question=question,
         answer=str(result.get("answer") or ""),
@@ -504,4 +542,25 @@ def _build_turn(question: str, result: dict[str, Any], names: dict[str, str]) ->
         refusal_reason=reason if isinstance(reason, str) else None,
         citations=[str(c) for c in (result.get("citations") or [])],
         evidence=evidence,
+        mode="retrieval",
+        top_passage=dict(top) if top else None,
+    )
+
+
+def _build_overview_turn(
+    question: str, chunks: list[dict[str, Any]], names: dict[str, str], max_passages: int
+) -> ChatTurn:
+    overview = build_overview(chunks, names, max_passages=max_passages)
+    answer = overview["answer"]
+    if not overview["refused"]:
+        answer = OVERVIEW_LABEL + "\n" + answer
+    return ChatTurn(
+        question=question,
+        answer=answer,
+        refused=bool(overview["refused"]),
+        refusal_reason=overview["refusal_reason"],
+        citations=list(overview["citations"]),
+        evidence=list(overview["evidence"]),
+        mode="overview",
+        top_passage=None,
     )

@@ -65,6 +65,24 @@ document store.
 - Retrieval reuses the existing pipeline: `run_local_query` with hybrid RRF, the hashing-384
   embedder and the extractive generator. Nothing is persisted, and no LLM or paid service is used.
 
+**Answer handling (`src/measured_rag/visitor_pdf_text.py`, visitor PDFs only)**
+
+- Before chunking, extracted page text is normalised:
+  - NFKC Unicode normalisation;
+  - control, format and private-use characters removed (for example a bullet glyph extracted
+    as U+0007); at the start of a line they become list markers;
+  - visually wrapped lines joined into sentences, keeping headings, list items and page
+    boundaries.
+- Document-level questions ("what is this about?", "main objective of this document?") get a
+  positional overview. It is built from the opening sentences and from sections headed
+  summary, objective or conclusion. Every sentence is verbatim and cited, and the answer is
+  labelled as not relevance-ranked.
+- Questions with no content words get "please ask a more specific question".
+- Every retrieval answer also shows the retrieval rank-1 passage. It is labelled as such and
+  not claimed as the answer.
+- The shared extractive generator, retrievers, embedder, thresholds and the NIST pipeline
+  are unchanged.
+
 **Extraction safeguards**
 
 - `%PDF-` signature check and size check before parsing.

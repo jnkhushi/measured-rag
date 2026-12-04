@@ -89,7 +89,10 @@ def _show_notice() -> None:
 def _render_turn(turn) -> None:
     with st.chat_message("user"):
         st.text(turn.question)
+    overview = getattr(turn, "mode", "retrieval") == "overview"
     with st.chat_message("assistant"):
+        if overview and not turn.refused:
+            st.caption("Overview mode: positional selection, not relevance-ranked retrieval.")
         if turn.refused:
             reason = f" ({turn.refusal_reason})" if turn.refusal_reason else ""
             st.warning(f"Not supported by your documents{reason}. No answer is claimed.")
@@ -97,14 +100,33 @@ def _render_turn(turn) -> None:
         if turn.citations:
             st.caption("Citations (passage IDs)")
             st.code(", ".join(turn.citations), language=None, wrap_lines=True)
+        top = getattr(turn, "top_passage", None)
+        if top:
+            if turn.refused:
+                st.caption(
+                    "Highest-ranked retrieved passage (retrieval rank 1), shown for transparency; "
+                    "it is not claimed as an answer."
+                )
+            else:
+                st.caption(
+                    "Highest-ranked evidence (retrieval rank 1). The answer above uses sentences that "
+                    "share words with your question; this passage may be more relevant."
+                )
+            st.text(
+                f"{top.get('document_name')} · page {top.get('page') or '—'} · {top.get('chunk_id')}"
+            )
+            st.code(top.get("text") or "", language=None, wrap_lines=True)
         if turn.evidence:
-            with st.expander(f"Evidence ({len(turn.evidence)} retrieved passages)"):
+            label = "Overview sources" if overview else "Evidence"
+            noun = "passages" if overview else "retrieved passages"
+            with st.expander(f"{label} ({len(turn.evidence)} {noun})"):
                 for ev in turn.evidence:
                     score = ev.get("score")
                     score_s = f"{score:.4f}" if isinstance(score, (int, float)) else "—"
+                    where = f" · section {ev.get('section')}" if ev.get("section") else ""
                     st.text(
                         f"#{ev.get('rank')} · {ev.get('document_name')} · page {ev.get('page') or '—'}"
-                        f" · score {score_s} · {ev.get('chunk_id')}"
+                        f"{where} · score {score_s} · {ev.get('chunk_id')}"
                     )
                     st.code(ev.get("text") or "", language=None, wrap_lines=True)
 
