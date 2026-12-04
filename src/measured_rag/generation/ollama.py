@@ -9,7 +9,14 @@ import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from .base import GenerationResult, LLMProvider
+from .base import (
+    GenerationResult,
+    LLMProvider,
+    ProviderHTTPError,
+    ProviderResponseError,
+    ProviderTimeoutError,
+    ProviderUnavailableError,
+)
 
 if TYPE_CHECKING:
     from measured_rag.config.settings import AppSettings
@@ -40,13 +47,28 @@ class OllamaProvider(LLMProvider):
             "options": {"temperature": kwargs.get("temperature", 0.0)},
         }
         start = time.perf_counter()
-        with httpx.Client(timeout=self.timeout_s) as client:
-            resp = client.post(url, json=payload)
-            resp.raise_for_status()
-            data = resp.json()
+        try:
+            with httpx.Client(timeout=self.timeout_s) as client:
+                resp = client.post(url, json=payload)
+                resp.raise_for_status()
+                try:
+                    data = resp.json()
+                except (ValueError, TypeError) as exc:
+                    raise ProviderResponseError("Ollama returned malformed JSON") from exc
+        except httpx.TimeoutException as exc:
+            raise ProviderTimeoutError("Ollama request timed out") from exc
+        except httpx.ConnectError as exc:
+            raise ProviderUnavailableError("Ollama is unavailable") from exc
+        except httpx.HTTPStatusError as exc:
+            raise ProviderHTTPError(f"Ollama HTTP error: {exc.response.status_code}") from exc
+        except httpx.HTTPError as exc:
+            raise ProviderUnavailableError("Ollama request failed") from exc
         latency_ms = (time.perf_counter() - start) * 1000.0
+        if not isinstance(data, dict):
+            raise ProviderResponseError("Ollama response must be a JSON object")
+        if "response" not in data:
+            raise ProviderResponseError("Ollama response missing 'response' field")
         usage = None
-        # Ollama may report token counts; record only if present (never estimated)
         prompt_eval = data.get("prompt_eval_count")
         eval_count = data.get("eval_count")
         if prompt_eval is not None or eval_count is not None:
@@ -58,7 +80,7 @@ class OllamaProvider(LLMProvider):
                 else None,
             }
         return GenerationResult(
-            text=data.get("response", ""),
+            text=data.get("response", "") if data.get("response") is not None else "",
             model=data.get("model", self.model),
             provider="ollama",
             usage=usage,

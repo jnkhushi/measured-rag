@@ -16,14 +16,14 @@ This guide targets **Windows 11**, **Python 3.11+**, and **CPU-friendly** local 
 
 ## 2. Repository location
 
-Project root (workspace): `D:\docsss\AI-ML\projects\measured-rag`
+Project root (workspace): the folder where you cloned the repository, for example `C:\path\to\measured-rag`
 
 Run commands from the project root unless noted.
 
 ## 3. Virtual environment creation
 
 ```powershell
-cd D:\docsss\AI-ML\projects\measured-rag
+cd C:\path\to\measured-rag
 python -m venv .venv
 ```
 

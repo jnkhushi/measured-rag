@@ -39,7 +39,7 @@ dev = [
 # Added incrementally in later milestones:
 # embeddings = ["sentence-transformers", "torch"]
 # api = ["fastapi", "uvicorn[standard]"]
-# ui = ["streamlit"]
+ui = ["streamlit", "altair"]
 # sparse = ["rank-bm25"]
 
 [tool.setuptools]

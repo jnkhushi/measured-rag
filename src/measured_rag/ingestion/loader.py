@@ -8,6 +8,7 @@ from typing import Any
 import yaml
 
 from measured_rag.domain.entities import Document, SourceProvenance
+from measured_rag.security import safe_path_within
 
 
 def load_manifest(path: str | Path) -> dict[str, Any]:
@@ -37,6 +38,7 @@ def load_manifest_documents(
         local_path = Path(source["local_path"])
         if not local_path.is_absolute():
             local_path = base / local_path
+        local_path = safe_path_within(base, local_path)
         content = local_path.read_text(encoding="utf-8")
         provenance = SourceProvenance(
             source_url=source["source_url"],

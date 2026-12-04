@@ -1,0 +1,6 @@
+# Streamlit configuration (repository root, as Community Cloud requires).
+# Kept minimal so local runs behave as before; the public demo's read-only
+# behaviour is set by app/streamlit_public.py and configs/deploy/public_demo.yaml.
+
+[browser]
+gatherUsageStats = false

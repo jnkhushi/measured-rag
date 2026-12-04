@@ -1,0 +1,23 @@
+# Deployment requirements for the public read-only demo (app/streamlit_public.py).
+#
+# Streamlit Community Cloud reads the dependency file in the entry point's
+# folder before the repository root, so this file (not uv.lock or
+# pyproject.toml) defines the demo's environment. Local development keeps
+# using pyproject.toml / uv.lock / requirements.lock.txt unchanged.
+#
+# Versions are the ones pinned in requirements.lock.txt. torch and
+# sentence-transformers are deliberately absent: the demo serves a
+# hashing-embedding index and never loads a local embedding model.
+# No API keys, external LLMs or paid services are needed.
+alembic==1.20.1
+altair==6.3.0
+httpx==0.28.1
+numpy==2.5.4
+pgvector==0.5.1
+psycopg[binary]==3.3.8
+pydantic==2.14.3
+pydantic-settings==2.16.2
+python-dotenv==1.2.4
+PyYAML==6.0.3
+SQLAlchemy==2.1.8
+streamlit==1.67.0

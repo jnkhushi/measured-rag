@@ -20,6 +20,24 @@ venv/
 /data/raw/**
 !/data/raw/.gitkeep
 !/data/raw/source_manifest.example.yaml
+# Public demo: only the NIST-only manifest is published from data/raw/.
+# Everything else there (including CISA-derived files and the mixed-corpus
+# source_manifest.yaml) stays ignored.
+!/data/raw/nist_only_source_manifest.yaml
+# Indexes: only the NIST-only snapshot index used by the public demo.
+# snapshot.json stays local (it records an absolute local path).
+/data/index/**
+!/data/index/snapshots/
+!/data/index/snapshots/nist-only-reliability-v1/
+!/data/index/snapshots/nist-only-reliability-v1/nist-only-index.json
+# Local performance measurements and app-managed (uploaded) documents.
+/data/performance/**
+/data/app_documents/
+# Upload staging and temporary files.
+.dm_upload_*
+*.tmp
+# Streamlit local secrets (never committed; the demo needs none).
+.streamlit/secrets.toml
 /data/processed/**
 !/data/processed/.gitkeep
 /data/eval/runs/**

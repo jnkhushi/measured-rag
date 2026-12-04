@@ -7,6 +7,26 @@ from dataclasses import dataclass, field
 from typing import Any
 
 
+class ProviderError(Exception):
+    """Base provider execution error."""
+
+
+class ProviderTimeoutError(ProviderError):
+    """Raised when a provider request times out."""
+
+
+class ProviderUnavailableError(ProviderError):
+    """Raised when a provider cannot be reached."""
+
+
+class ProviderHTTPError(ProviderError):
+    """Raised when a provider returns an HTTP error."""
+
+
+class ProviderResponseError(ProviderError):
+    """Raised when a provider response is malformed or missing required fields."""
+
+
 @dataclass
 class GenerationResult:
     text: str

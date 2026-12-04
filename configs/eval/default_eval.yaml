@@ -1,23 +1,37 @@
-# Evaluation configuration placeholder (M2 will define full schema)
+# Evaluation configuration for Stage 1 benchmarking (Measured RAG)
+# Local, reproducible retrieval evaluation over NIST/CISA starter corpus.
+
+experiment_id: stage1-retrieval-benchmark
 
 dataset:
   path: data/eval/datasets/starter_dataset.yaml
-  version: v0
+  version: v1
+
+# Local index built from the current corpus/chunking pipeline.
+# Canonical project-local path (persistent). Must exist and contain chunks matching dataset relevance labels.
+# The application will not auto-create or auto-rebuild this index; build explicitly via scripts/index.py.
+index:
+  path: data/index/measured-rag-index.json
 
 retrieval:
-  k_values: [1, 3, 5, 10]
-  metrics: [recall_at_k, precision_at_k, hit_rate_at_k, mrr, ndcg_at_k]
+  k_values: [1, 3, 5]
+  metrics: [recall_at_k, precision_at_k, mrr, ndcg_at_k]
 
-answer:
-  metrics: [citation_validity, faithfulness, refusal_correctness]
+strategies:
+  - name: dense_vector
+  - name: bm25
+  - name: hybrid_rrf
+    params:
+      rrf_k: 60
 
 reporting:
   output_dir: data/eval/runs
-  formats: [json, csv, md]
+  formats: [json, csv]
 
 integrity:
   record_retrieval_latency: true
-  record_end_to_end_latency: true
-  record_model_token_usage_if_available: true
-  record_indexing_cost_separately: true
+  record_per_question_metrics: true
+  record_aggregate_metrics: true
+  record_configuration_metadata: true
+  separate_unanswerable_refusal_evaluation: true
   never_fabricate_results: true

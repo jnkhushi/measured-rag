@@ -1,0 +1,33 @@
+# Public read-only demo configuration (Streamlit Community Cloud).
+#
+# Used only when MEASURED_RAG_MODE=public_demo (set by app/streamlit_public.py).
+# Local runs keep using configs/eval/default_eval.yaml; nothing here changes them.
+#
+# Corpus: the NIST-only snapshot (one approved NIST CSF 2.0 source); no other
+# source's content or metadata is referenced. Files are pinned by SHA-256; the app
+# refuses to start in public-demo mode if either file is missing or differs.
+
+mode: public_demo
+experiment_id: public-demo-nist-only
+corpus_label: NIST-only corpus (NIST CSF 2.0 overview)
+
+index:
+  path: data/index/snapshots/nist-only-reliability-v1/nist-only-index.json
+  sha256: 7193667ddf43419baf9ab8f8c1c851194c797eb6c1b1918cb8211263d04eec78
+
+manifest:
+  path: data/raw/nist_only_source_manifest.yaml
+  sha256: bbd29a73da173978fe83d8a1cc9a8ebf4a3691d620e241dee67813207b0c97e2
+
+approved_source_ids:
+  - nist-csf-2.0-overview
+
+retrieval:
+  k_values: [1, 3, 5]
+
+# No benchmark dataset and no report directory: benchmarks and report
+# generation are disabled in the public demo.
+historical_reports_note: >-
+  Historical benchmark reports were produced locally on an earlier, mixed
+  multi-source corpus. They are historical, do not describe this demo's
+  NIST-only corpus, and are not published here.
