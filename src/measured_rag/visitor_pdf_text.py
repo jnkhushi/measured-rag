@@ -295,9 +295,7 @@ _DATE_RE = re.compile(
     r"\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{4})\b",
     re.IGNORECASE,
 )
-_OBJECTIVE_CUE_RE = re.compile(
-    r"\b(objectives?|aims?\s+to|goals?|purpose|intended\s+to|designed\s+to|seeks?\s+to)\b", re.IGNORECASE
-)
+_NO_OBJECTIVE_NOTE = "No section labelled as an objective, with a complete sentence that can be cited, was found."
 
 FOCUS_GENERAL = "general"
 FOCUS_OBJECTIVE = "objective"
@@ -533,13 +531,12 @@ def _general(sentences: list[_Sentence]) -> list[_Sentence]:
 def _select(sentences: list[_Sentence], focus: str) -> tuple[list[_Sentence], str | None]:
     """Sentences for one document, and a note when the requested section is missing."""
     if focus == FOCUS_OBJECTIVE:
+        # Only the labelled objective section: sentences from other sections are never
+        # borrowed, even when they mention an aim.
         picks = _take(sentences, (ROLE_OBJECTIVE,), 3)
         if picks:
             return picks, None
-        stated = [s for s in sentences if s.role in (ROLE_INTRO, ROLE_SUMMARY) and _OBJECTIVE_CUE_RE.search(s.text)]
-        if stated:
-            return stated[:2], "No section is labelled as an objective; these opening sentences state an aim."
-        return _general(sentences), "No section is labelled as an objective; showing the general overview."
+        return [], _NO_OBJECTIVE_NOTE
     if focus == FOCUS_TAKEAWAYS:
         picks = _take(sentences, (ROLE_CONCLUSION,), 2) + _take(sentences, (ROLE_OUTCOMES,), 1)
         if picks:
@@ -581,11 +578,14 @@ def build_overview(
     citations: list[str] = []
     evidence: dict[str, dict[str, Any]] = {}
     seen: list[str] = []
+    missing: list[str] = []
     for doc_id, doc_name in document_names.items():  # document upload order
         sentences = _document_sentences(by_doc.get(doc_id, []))
         picks, note = _select(sentences, focus)
         picks = _dedupe(picks, seen)
         if not picks:
+            if note and doc_id in by_doc:
+                missing.append(f"{doc_name}: {note}")
             continue
         if note:
             lines_out.append(f"{doc_name}: {note}")
@@ -618,10 +618,15 @@ def build_overview(
 
     label = {FOCUS_OBJECTIVE: OBJECTIVE_LABEL, FOCUS_TAKEAWAYS: TAKEAWAYS_LABEL}.get(focus, OVERVIEW_LABEL)
     if not citations:
+        if focus == FOCUS_OBJECTIVE:
+            message = (f"{_NO_OBJECTIVE_NOTE} Nothing from other sections is shown in its place. "
+                       "Ask \"What is this document about?\" for an overview, or ask a more specific question.")
+        else:
+            message = ("No overview could be assembled: no complete sentences were found in the "
+                       "documents' opening or labelled sections. Try a more specific question.")
         return {
             "label": label,
-            "answer": "No overview could be assembled: no complete sentences were found in the "
-                      "documents' opening or labelled sections. Try a more specific question.",
+            "answer": message,
             "citations": [],
             "evidence": [],
             "refused": True,
@@ -629,9 +634,70 @@ def build_overview(
         }
     return {
         "label": label,
-        "answer": "\n".join(lines_out),
+        "answer": "\n".join(lines_out + missing),
         "citations": citations,
         "evidence": list(evidence.values()),
         "refused": False,
         "refusal_reason": None,
     }
+
+
+# --- 4. section-aligned passages and answer presentation --------------------------
+
+
+def _is_section_boundary(line: str) -> bool:
+    """A line that starts a labelled section: a whole-line heading, or a numbered one glued to its text.
+
+    Unnumbered glued headings are not boundaries: "Design Patterns are used ..." could be
+    an ordinary sentence.
+    """
+    h = _parse_heading(line)
+    return bool(h and h.text and h.role and (not h.body or h.number))
+
+
+def split_sections(text: str) -> list[tuple[int, str]]:
+    """Split normalised page text at labelled section headings.
+
+    Returns (offset, segment) pairs that cover the text exactly, so a passage chunked
+    from one segment never spans two sections ("1. Main Objective" and "2. The Problem").
+    """
+    starts = [0]
+    pos = 0
+    for line in text.split("\n"):
+        if pos and _is_section_boundary(line):
+            starts.append(pos)
+        pos += len(line) + 1
+    bounds = starts + [len(text)]
+    return [(bounds[i], text[bounds[i]:bounds[i + 1]]) for i in range(len(starts)) if bounds[i] < bounds[i + 1]]
+
+
+_ANSWER_LINE_RE = re.compile(r"^(- )(.+?)( \[chunk_id=([^\]]+)\])$")
+
+
+def strip_answer_headings(answer: str, passages: Mapping[str, str]) -> str:
+    """Remove section headings that the shared extractive selector kept in answer sentences.
+
+    The shared selector treats a line as a sentence, so a numbered heading glued to its
+    paragraph ("2. The Problem Official monitoring stations ...") reaches the answer as
+    "The Problem Official monitoring stations ...". A heading is removed only when the
+    cited passage has it as a numbered heading at the start of a line, directly before
+    the sentence; the rest of the sentence is kept word for word. Other lines are unchanged.
+    """
+    out = []
+    for line in (answer or "").split("\n"):
+        m = _ANSWER_LINE_RE.match(line)
+        passage = passages.get(m.group(4)) if m else None
+        if m and passage:
+            sentence = m.group(2)
+            h = _parse_heading(sentence)
+            if h and h.text and h.role and h.body:
+                name = _SECTION_NUMBER_RE.sub("", h.text, count=1)
+                body_words = h.body.split()[:3]
+                pattern = (
+                    r"(?m)^[ \t]*\d{1,2}(?:\.\d{1,2})*\.?[ \t]+" + re.escape(name) + r":?\s+"
+                    + r"\s+".join(re.escape(w) for w in body_words)
+                )
+                if re.search(pattern, passage) and _collapse(h.body) in _collapse(passage):
+                    line = m.group(1) + h.body + m.group(3)
+        out.append(line)
+    return "\n".join(out)

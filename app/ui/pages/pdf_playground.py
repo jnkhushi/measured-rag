@@ -86,6 +86,23 @@ def _show_notice() -> None:
     getattr(st, kind if kind in {"success", "warning", "error", "info"} else "info")(message)
 
 
+def _is_cited(turn, passage: dict) -> bool:
+    return not turn.refused and str(passage.get("chunk_id")) in {str(c) for c in (turn.citations or [])}
+
+
+def rank1_caption(turn) -> str:
+    """Describe the retrieval rank-1 passage without implying it supports the answer."""
+    top = getattr(turn, "top_passage", None) or {}
+    if turn.refused:
+        return ("Highest-ranked retrieved passage (retrieval rank 1), shown for transparency. "
+                "No answer is claimed from it.")
+    if _is_cited(turn, top):
+        return "Highest-ranked retrieved passage (retrieval rank 1). The answer above cites this passage."
+    return ("Highest-ranked retrieved passage (retrieval rank 1, by retrieval score only). The answer "
+            "above does not cite it, so it may not support the answer; the passages that do are "
+            "marked as cited under Evidence.")
+
+
 def _render_turn(turn) -> None:
     with st.chat_message("user"):
         st.text(turn.question)
@@ -102,31 +119,26 @@ def _render_turn(turn) -> None:
             st.code(", ".join(turn.citations), language=None, wrap_lines=True)
         top = getattr(turn, "top_passage", None)
         if top:
-            if turn.refused:
-                st.caption(
-                    "Highest-ranked retrieved passage (retrieval rank 1), shown for transparency; "
-                    "it is not claimed as an answer."
-                )
-            else:
-                st.caption(
-                    "Highest-ranked evidence (retrieval rank 1). The answer above uses sentences that "
-                    "share words with your question; this passage may be more relevant."
-                )
+            st.caption(rank1_caption(turn))
             st.text(
                 f"{top.get('document_name')} · page {top.get('page') or '—'} · {top.get('chunk_id')}"
+                f" · {'cited in the answer' if _is_cited(turn, top) else 'not cited in the answer'}"
             )
             st.code(top.get("text") or "", language=None, wrap_lines=True)
         if turn.evidence:
             label = "Overview sources" if overview else "Evidence"
             noun = "passages" if overview else "retrieved passages"
             with st.expander(f"{label} ({len(turn.evidence)} {noun})"):
+                if not overview:
+                    st.caption("Ranked by retrieval score. Only passages marked as cited support the answer.")
                 for ev in turn.evidence:
                     score = ev.get("score")
                     score_s = f"{score:.4f}" if isinstance(score, (int, float)) else "—"
                     where = f" · section {ev.get('section')}" if ev.get("section") else ""
+                    used = "cited in the answer" if _is_cited(turn, ev) else "retrieved, not cited"
                     st.text(
                         f"#{ev.get('rank')} · {ev.get('document_name')} · page {ev.get('page') or '—'}"
-                        f"{where} · score {score_s} · {ev.get('chunk_id')}"
+                        f"{where} · score {score_s} · {ev.get('chunk_id')} · {used}"
                     )
                     st.code(ev.get("text") or "", language=None, wrap_lines=True)
 

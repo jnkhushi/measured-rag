@@ -79,8 +79,9 @@ document store.
   - "What is this about?": the opening sentences plus one sentence each from sections
     labelled objective, problem, approach (for example "How the Project Works"), outcomes
     and conclusion, in document order.
-  - "What is the main objective?": the objective section only. Without one, sentences that
-    state an aim, or the general overview, with a note saying so.
+  - "What is the main objective?": the labelled objective section only. Sentences from other
+    sections are never borrowed. With no usable objective section, the answer says so and is
+    refused.
   - "Key takeaways": the conclusion and outcomes sections.
   - Numbered headings ("1. Main Objective") and headings glued to their paragraph are
     recognised. Titles, taglines, dates, metadata lines and labelled notes (such as
@@ -88,9 +89,20 @@ document store.
   - Every sentence is verbatim from, and cited to, one passage, shown with its page and
     passage ID. A sentence that no single passage contains is dropped. With no usable
     sentence, the answer is refused.
+  - These answers cite section passages (IDs ending `:s<n>`). They are chunked one labelled
+    section at a time, so a cited passage never runs into the next section. They are kept in
+    the workspace's memory beside the retrieval index, not in it, and are wiped with it.
+    Retrieval passages (`:c<n>`) and their ranking are unchanged.
 - Questions with no content words get "please ask a more specific question".
-- Every retrieval answer also shows the retrieval rank-1 passage. It is labelled as such and
-  not claimed as the answer.
+- Retrieval answers: a numbered section heading that the shared extractive selector kept at
+  the start of a sentence ("The Problem Official monitoring ...") is removed from the displayed
+  sentence. This happens only when the cited passage has that heading on its own numbered line
+  directly before the sentence. The rest of the sentence is unchanged, and citations are not
+  affected.
+- Every retrieval answer also shows the retrieval rank-1 passage, marked as cited or not cited.
+  When the answer does not cite it, the page says it is ranked by retrieval score only and may
+  not support the answer. In the evidence list, each passage is marked "cited in the answer" or
+  "retrieved, not cited".
 - The shared extractive generator, retrievers, embedder, thresholds and the NIST pipeline
   are unchanged.
 

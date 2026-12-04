@@ -52,6 +52,8 @@ from measured_rag.visitor_pdf_text import (
     classify_question,
     normalize_page_text,
     overview_focus,
+    split_sections,
+    strip_answer_headings,
 )
 
 _LOGGER = get_logger(__name__)
@@ -323,6 +325,8 @@ class VisitorWorkspace:
         self.workspace_id = secrets.token_hex(16)
         self.index = EphemeralIndex()
         self.documents: dict[str, VisitorDocument] = {}
+        # Per document: section-aligned passages cited by overview answers (in memory only).
+        self.section_passages: dict[str, list[dict[str, Any]]] = {}
         self.chat: list[ChatTurn] = []
         self.questions_asked = 0
         self.expired = False
@@ -367,6 +371,7 @@ class VisitorWorkspace:
         self.index.close()
         self.index = EphemeralIndex()
         self.documents.clear()
+        self.section_passages.clear()
         self.chat.clear()
         self.expired = self.expired or expired
         _release_active(self._slot)
@@ -430,6 +435,7 @@ class VisitorWorkspace:
         chunker = FixedSizeChunker()
         embedder = HashingEmbedder()
         chunks: list[Chunk] = []
+        section_passages: list[dict[str, Any]] = []
         for page_no, text in enumerate(pages, start=1):
             if not text.strip():
                 continue
@@ -439,6 +445,26 @@ class VisitorWorkspace:
                 meta.update({"page": page_no, "document_name": name})
                 chunks.append(Chunk(id=f"{doc_id}:p{page_no}:c{meta.get('chunk_index', 0)}",
                                     document_id=doc_id, text=c.text, metadata=meta))
+            # Section passages for overview answers: each labelled section chunked on its
+            # own, so that no cited passage spans two sections. They are kept beside the
+            # retrieval index, not in it, so retrieval ranking is unchanged.
+            index = 0
+            for offset, segment in split_sections(text):
+                for c in chunker.chunk(Document(id=f"{doc_id}-p{page_no}", content=segment)):
+                    meta = c.metadata or {}
+                    section_passages.append({
+                        "id": f"{doc_id}:p{page_no}:s{index}",
+                        "document_id": doc_id,
+                        "text": c.text,
+                        "metadata": {
+                            "page": page_no,
+                            "document_name": name,
+                            "chunk_index": index,
+                            "start_char": int(meta.get("start_char", 0)) + offset,
+                            "end_char": int(meta.get("end_char", 0)) + offset,
+                        },
+                    })
+                    index += 1
         vectors = embedder.embed_texts([c.text for c in chunks])
         document = Document(
             id=doc_id,
@@ -462,6 +488,7 @@ class VisitorWorkspace:
                 raise VisitorPdfError("expired", limits)
             self.index.upsert(chunks, vectors, documents=[document], embedding_model_id=embedder.model_id)
             self.documents[doc_id] = record
+            self.section_passages[doc_id] = section_passages
             self.touch()
             self._arm_timer()
         emit_event(_LOGGER, "visitor_pdf_indexed", stage="visitor_pdf", outcome="success",
@@ -476,6 +503,7 @@ class VisitorWorkspace:
             self.index.remove_document_chunks(doc_id)
             self.index.remove_document_metadata(doc_id)
             del self.documents[doc_id]
+            self.section_passages.pop(doc_id, None)
             if not self.documents:
                 self.chat.clear()
                 _release_active(self._slot)
@@ -505,7 +533,8 @@ class VisitorWorkspace:
             self.touch()
             names = {d.doc_id: d.display_name for d in self.documents.values()}
             if kind == QUESTION_OVERVIEW:
-                turn = _build_overview_turn(q, self.index.all_chunks(), names)
+                passages = [p for doc_id in self.documents for p in self.section_passages.get(doc_id, [])]
+                turn = _build_overview_turn(q, passages, names)
             else:
                 result = run_local_query(q, strategy="hybrid_rrf", store=self.index, top_k=limits.top_k)
                 turn = _build_turn(q, result, names)
@@ -534,13 +563,17 @@ def _build_turn(question: str, result: dict[str, Any], names: dict[str, str]) ->
                 "text": str(ev.get("text") or "")[:2000],
             }
         )
+    citations = [str(c) for c in (result.get("citations") or [])]
     top = next((e for e in evidence if e.get("rank") == 1), None)
+    # Presentation only: headings the shared selector kept at the start of a sentence are
+    # removed from the displayed answer; citations and evidence are unchanged.
+    answer = strip_answer_headings(str(result.get("answer") or ""), {e["chunk_id"]: e["text"] for e in evidence})
     return ChatTurn(
         question=question,
-        answer=str(result.get("answer") or ""),
+        answer=answer,
         refused=refused,
         refusal_reason=reason if isinstance(reason, str) else None,
-        citations=[str(c) for c in (result.get("citations") or [])],
+        citations=citations,
         evidence=evidence,
         mode="retrieval",
         top_passage=dict(top) if top else None,
