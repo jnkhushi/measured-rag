@@ -46,12 +46,12 @@ from measured_rag.embeddings.hashing import HashingEmbedder
 from measured_rag.indexing.local_store import LocalVectorStore
 from measured_rag.observability import emit_event, get_logger
 from measured_rag.visitor_pdf_text import (
-    OVERVIEW_LABEL,
     QUESTION_OVERVIEW,
     QUESTION_VAGUE,
     build_overview,
     classify_question,
     normalize_page_text,
+    overview_focus,
 )
 
 _LOGGER = get_logger(__name__)
@@ -505,7 +505,7 @@ class VisitorWorkspace:
             self.touch()
             names = {d.doc_id: d.display_name for d in self.documents.values()}
             if kind == QUESTION_OVERVIEW:
-                turn = _build_overview_turn(q, self.index.all_chunks(), names, limits.top_k)
+                turn = _build_overview_turn(q, self.index.all_chunks(), names)
             else:
                 result = run_local_query(q, strategy="hybrid_rrf", store=self.index, top_k=limits.top_k)
                 turn = _build_turn(q, result, names)
@@ -548,12 +548,12 @@ def _build_turn(question: str, result: dict[str, Any], names: dict[str, str]) ->
 
 
 def _build_overview_turn(
-    question: str, chunks: list[dict[str, Any]], names: dict[str, str], max_passages: int
+    question: str, chunks: list[dict[str, Any]], names: dict[str, str]
 ) -> ChatTurn:
-    overview = build_overview(chunks, names, max_passages=max_passages)
+    overview = build_overview(chunks, names, focus=overview_focus(question))
     answer = overview["answer"]
     if not overview["refused"]:
-        answer = OVERVIEW_LABEL + "\n" + answer
+        answer = overview["label"] + "\n" + answer
     return ChatTurn(
         question=question,
         answer=answer,

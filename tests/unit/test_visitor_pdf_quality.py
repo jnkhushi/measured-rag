@@ -21,12 +21,17 @@ from pdf_factory import make_pdf  # noqa: E402
 
 from measured_rag.visitor_pdf import VisitorPdfError, VisitorWorkspace  # noqa: E402
 from measured_rag.visitor_pdf_text import (  # noqa: E402
+    FOCUS_GENERAL,
+    FOCUS_OBJECTIVE,
+    FOCUS_TAKEAWAYS,
     QUESTION_OVERVIEW,
     QUESTION_SPECIFIC,
     QUESTION_VAGUE,
+    _parse_heading,
     build_overview,
     classify_question,
     normalize_page_text,
+    overview_focus,
 )
 
 
@@ -198,20 +203,27 @@ def test_vague_question_is_refused_without_using_a_question():
 # ------------------------------------------------------------------ 2. overview answers
 
 
-@pytest.mark.parametrize(
-    "question", ["what is it all about", "What is the main objective of this document?", "what is this about"]
-)
+@pytest.mark.parametrize("question", ["what is it all about", "what is this about", "Summarize this"])
 def test_overview_answers_are_positional_cited_and_verbatim(question):
     ws = VisitorWorkspace()
     ws.add_pdf("overview.pdf", OVERVIEW_DOC)
     turn = ws.ask(question)
     assert turn.mode == "overview" and not turn.refused and turn.top_passage is None
     assert "positional selection, not a relevance-ranked answer" in turn.answer
-    pages = [e["page"] for e in turn.evidence]
-    assert pages[0] == 1 and 3 in pages and 5 in pages  # opening, Objectives, Conclusion
-    assert 4 not in pages  # Architecture is not a summary section
+    # Opening, then Background (problem), Objectives, Architecture (approach), Conclusion.
+    assert [e["page"] for e in turn.evidence] == [1, 2, 3, 4, 5]
     assert "This project builds a privacy firewall" in turn.answer
     assert "Project Overview [" not in turn.answer  # titles/headings are not sentences
+    _assert_grounded(ws, turn)
+
+
+def test_objective_question_uses_the_objectives_section():
+    ws = VisitorWorkspace()
+    ws.add_pdf("overview.pdf", OVERVIEW_DOC)
+    turn = ws.ask("What is the main objective of this document?")
+    assert turn.mode == "overview" and not turn.refused
+    assert [e["page"] for e in turn.evidence] == [3]
+    assert "The firewall must detect direct identifiers" in turn.answer
     _assert_grounded(ws, turn)
 
 
@@ -249,6 +261,311 @@ def test_build_overview_ignores_chunks_of_unknown_documents():
     chunks = [{"id": "x:p1:c0", "document_id": "x", "text": "Foreign text is here.", "metadata": {"page": 1}}]
     out = build_overview(chunks, {"mine": "mine.pdf"})
     assert out["refused"] and out["citations"] == [] and out["evidence"] == []
+
+
+# ------------------------------------------------- 2b. structured overview (CleanAir Watch)
+#
+# Same structure and line layout as the measured_rag_overview_test.pdf fixture: a
+# title block (label, name, tagline), an untitled introduction, numbered sections
+# 1-6 across two pages and a labelled test-fixture note at the end.
+
+CLEANAIR_PAGES = [
+    "\n".join([
+        "CITY AIR QUALITY MONITORING",
+        "CleanAir Watch",
+        "A pilot project for understanding neighbourhood air pollution",
+        "CleanAir Watch is a community air-quality project that helps residents understand when and where",
+        "local air pollution becomes unhealthy. It combines hourly readings from low-cost air sensors with",
+        "weather observations and public health guidance. The project turns these measurements into",
+        "neighbourhood reports that explain pollution patterns in plain language.",
+        "The pilot focuses on three neighbourhoods in one city and studies particulate matter (PM2.5),",
+        "temperature, humidity and wind. Residents can use the reports to identify recurring pollution",
+        "periods, while local planners can use the same evidence to decide where further monitoring is",
+        "needed.",
+        "1. Main Objective",
+        "The main objective of CleanAir Watch is to make local air-quality information understandable and",
+        "useful for residents and city planners. It aims to identify repeated pollution hotspots, communicate",
+        "uncertainty in sensor readings, and support evidence-based decisions about where monitoring and",
+        "mitigation efforts should be focused.",
+        "2. The Problem",
+        "Official monitoring stations provide valuable measurements, but they are often too sparse to",
+        "describe differences between nearby streets and neighbourhoods. Residents may therefore",
+        "experience pollution that is not reflected by the nearest official station. Low-cost sensors can add",
+        "local detail, but their readings vary with placement, humidity and sensor quality.",
+        "3. How the Project Works",
+        "Each sensor records particulate matter and basic environmental conditions every hour. A validation",
+        "process flags missing values, implausible readings and periods when humidity may distort particle",
+        "measurements. The system then aggregates validated readings by neighbourhood and compares",
+        "them with weather conditions.",
+        "A dashboard presents daily trends, recurring peaks and data-quality warnings. It does not claim",
+        "that a sensor reading proves the source of pollution or establishes a medical risk for an individual.",
+        "Reports include the number of valid observations and explain the limitations of the pilot.",
+    ]),
+    "\n".join([
+        "4. Expected Outcomes",
+        "The pilot is expected to produce a public dashboard, a monthly neighbourhood report and a",
+        "documented dataset-quality assessment. It will also identify locations where additional calibrated",
+        "monitoring would provide the greatest benefit.",
+        "5. Limitations",
+        "Low-cost sensors are not substitutes for regulatory reference instruments. The pilot covers only",
+        "three neighbourhoods, so its findings cannot automatically be generalized to the entire city.",
+        "Weather, traffic and nearby construction may influence readings, and the project cannot attribute a",
+        "pollution event to a specific source without additional evidence.",
+        "6. Conclusion",
+        "CleanAir Watch demonstrates how local sensor data, careful quality checks and clear",
+        "communication can help communities understand neighbourhood air pollution. Its value is not to",
+        "replace official monitoring, but to reveal local patterns, show where evidence is uncertain and guide",
+        "better-targeted follow-up monitoring.",
+        "TEST FIXTURE - This document is fictional and was created only to test PDF extraction, document-overview",
+        "selection, section detection and citation behaviour in Measured RAG. It contains no real measurements or claims",
+        "about an actual city.",
+    ]),
+]
+CLEANAIR_DOC = make_pdf(CLEANAIR_PAGES)
+
+PURPOSE = ("CleanAir Watch is a community air-quality project that helps residents understand when and where "
+           "local air pollution becomes unhealthy.")
+OBJECTIVE = ("The main objective of CleanAir Watch is to make local air-quality information understandable and "
+             "useful for residents and city planners.")
+OBJECTIVE_2 = "It aims to identify repeated pollution hotspots, communicate uncertainty in sensor readings,"
+PROBLEM = "Official monitoring stations provide valuable measurements, but they are often too sparse"
+APPROACH = "Each sensor records particulate matter and basic environmental conditions every hour."
+OUTCOME = "The pilot is expected to produce a public dashboard, a monthly neighbourhood report"
+CONCLUSION = "CleanAir Watch demonstrates how local sensor data, careful quality checks and clear communication"
+
+
+def _cleanair() -> VisitorWorkspace:
+    ws = VisitorWorkspace()
+    ws.add_pdf("measured_rag_overview_test.pdf", CLEANAIR_DOC)
+    return ws
+
+
+def _header_lines(answer: str) -> list[str]:
+    return [ln for ln in answer.split("\n")[1:] if ln and not ln.startswith("- ")]
+
+
+@pytest.mark.parametrize("question", ["What is it all about?", "What is this document about?", "Give me an overview"])
+def test_cleanair_general_overview_uses_purpose_and_labelled_sections(question):
+    ws = _cleanair()
+    turn = ws.ask(question)
+    assert turn.mode == "overview" and not turn.refused
+    sentences = [s for s, _ in _answer_sentences(turn.answer)]
+    # Project purpose first, then one sentence per labelled section, in document order.
+    assert sentences[0] == PURPOSE
+    for i, expected in enumerate([OBJECTIVE, PROBLEM, APPROACH, OUTCOME, CONCLUSION], start=2):
+        assert sentences[i].startswith(expected), (i, sentences[i])
+    assert len(sentences) == 7
+    headers = _header_lines(turn.answer)
+    assert headers == [
+        "Opening (measured_rag_overview_test.pdf, page 1):",
+        'Objective ("1. Main Objective", measured_rag_overview_test.pdf, page 1):',
+        'Problem ("2. The Problem", measured_rag_overview_test.pdf, page 1):',
+        'Approach ("3. How the Project Works", measured_rag_overview_test.pdf, page 1):',
+        'Outcomes ("4. Expected Outcomes", measured_rag_overview_test.pdf, page 2):',
+        'Conclusion ("6. Conclusion", measured_rag_overview_test.pdf, page 2):',
+    ]
+    _assert_grounded(ws, turn)
+
+
+def test_cleanair_overview_excludes_titles_tagline_metadata_and_limitations():
+    turn = _cleanair().ask("What is it all about?")
+    sentences = [s for s, _ in _answer_sentences(turn.answer)]
+    body = "\n".join(sentences)
+    assert "CITY AIR QUALITY MONITORING" not in body
+    assert "A pilot project for understanding" not in body  # tagline, not a sentence
+    assert not any(s.startswith(("CleanAir Watch A ", "A pilot")) for s in sentences)
+    assert "TEST FIXTURE" not in turn.answer and "fictional" not in turn.answer
+    assert "It contains no real measurements" not in turn.answer  # text after the note
+    assert "regulatory reference instruments" not in turn.answer  # Limitations: not an overview section
+    assert not any(re.match(r"^\d+\.\s", s) for s in sentences)  # numbered headings are not sentences
+    assert len({s.lower() for s in sentences}) == len(sentences)  # no duplicates
+
+
+@pytest.mark.parametrize(
+    "question",
+    ["What is the main objective of this document?", "What is the main objective?",
+     "What's the purpose of the project?", "What are the goals?"],
+)
+def test_cleanair_objective_questions_select_main_objective_section(question):
+    ws = _cleanair()
+    turn = ws.ask(question)
+    general = ws.ask("What is it all about?")
+    assert turn.mode == "overview" and not turn.refused
+    assert turn.answer != general.answer
+    sentences = [s for s, _ in _answer_sentences(turn.answer)]
+    assert sentences[0] == OBJECTIVE and sentences[1].startswith(OBJECTIVE_2)
+    assert len(sentences) == 2  # the section has two sentences; nothing from other sections
+    assert _header_lines(turn.answer) == ['Objective ("1. Main Objective", measured_rag_overview_test.pdf, page 1):']
+    assert turn.answer.startswith("Document objective:")
+    assert {e["section"] for e in turn.evidence} == {"1. Main Objective"}
+    _assert_grounded(ws, turn)
+
+
+def test_cleanair_takeaways_use_conclusion_then_outcomes():
+    ws = _cleanair()
+    turn = ws.ask("What are the key takeaways?")
+    sentences = [s for s, _ in _answer_sentences(turn.answer)]
+    assert sentences[0].startswith(CONCLUSION) and sentences[1].startswith("Its value is not to replace")
+    assert sentences[2].startswith(OUTCOME) and len(sentences) == 3
+    assert "TEST FIXTURE" not in turn.answer
+    _assert_grounded(ws, turn)
+
+
+def test_cleanair_citations_name_page_and_passage_and_sentences_are_verbatim():
+    ws = _cleanair()
+    chunks = {c["id"]: c for c in ws.index.all_chunks()}
+    for question in ("What is it all about?", "What is the main objective?", "What are the key takeaways?"):
+        turn = ws.ask(question)
+        _assert_grounded(ws, turn)
+        by_id = {e["chunk_id"]: e for e in turn.evidence}
+        current_page = None
+        for line in turn.answer.split("\n")[1:]:
+            header = re.search(r", page (\d+)\):$", line)
+            if header:
+                current_page = int(header.group(1))
+                continue
+            sentence, cid = re.match(r"^- (.+) \[chunk_id=([^\]]+)\]$", line).groups()
+            ev = by_id[cid]
+            assert ev["page"] == current_page == chunks[cid]["metadata"]["page"]
+            assert f":p{current_page}:c" in cid  # passage IDs carry their page
+            assert ev["text"] == chunks[cid]["text"][:2000]
+            assert _collapse(sentence) in _collapse(chunks[cid]["text"])
+
+
+def test_cleanair_specific_questions_still_use_retrieval():
+    ws = _cleanair()
+    problem = ws.ask("What problem does it solve?")
+    works = ws.ask("How does it work?")
+    assert problem.mode == works.mode == "retrieval" and not problem.refused and not works.refused
+    assert PROBLEM in problem.answer
+    assert APPROACH in works.answer
+    _assert_grounded(ws, problem)
+    _assert_grounded(ws, works)
+
+
+def test_cleanair_normalisation_separates_title_block_and_keeps_numbered_headings_attached():
+    text = normalize_page_text(CLEANAIR_PAGES[0])
+    lines = text.split("\n")
+    assert lines[:4] == ["CITY AIR QUALITY MONITORING", "CleanAir Watch",
+                         "A pilot project for understanding neighbourhood air pollution", lines[3]]
+    assert lines[3].startswith(PURPOSE)
+    # Kept attached, as before: the shared extractive selector matches question words against them.
+    assert "1. Main Objective The main objective of CleanAir Watch" in text
+
+
+@pytest.mark.parametrize(
+    ("line", "text", "role", "body_start"),
+    [
+        ("1. Main Objective", "1. Main Objective", "objective", ""),
+        ("6. Conclusion", "6. Conclusion", "conclusion", ""),
+        ("3. How the Project Works", "3. How the Project Works", "approach", ""),
+        ("2. The Problem Official monitoring stations are sparse.", "2. The Problem", "problem", "Official"),
+        ("4. Expected Outcomes The pilot is expected to produce a report.", "4. Expected Outcomes", "outcomes",
+         "The pilot"),
+        ("6. Conclusion CleanAir Watch demonstrates value.", "6. Conclusion", "conclusion", "CleanAir Watch"),
+        ("Objectives", "Objectives", "objective", ""),
+        ("Executive Summary:", "Executive Summary", "summary", ""),
+        ("Background", "Background", "problem", ""),
+    ],
+)
+def test_section_headings_are_recognised(line, text, role, body_start):
+    h = _parse_heading(line)
+    assert h is not None and h.text == text and h.role == role
+    assert h.body.startswith(body_start) if body_start else h.body == ""
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "The problem is that official stations are sparse.",
+        "Objective measurements show a clear pattern.",
+        "The main objective of CleanAir Watch is to make information useful.",
+        "Conclusion of the pilot is expected next year.",
+        "Residents may therefore experience pollution that is not reflected by the station.",
+        "Risks include:",
+        "- linkage of quasi-identifiers",
+    ],
+)
+def test_ordinary_sentences_are_not_section_headings(line):
+    h = _parse_heading(line)
+    assert h is None or h.role is None
+
+
+def test_overview_focus():
+    assert overview_focus("What is the main objective of this document?") == FOCUS_OBJECTIVE
+    assert overview_focus("What's the purpose of the paper?") == FOCUS_OBJECTIVE
+    assert overview_focus("What are the key takeaways?") == FOCUS_TAKEAWAYS
+    assert overview_focus("What is it all about?") == FOCUS_GENERAL
+    assert overview_focus("Summarize this") == FOCUS_GENERAL
+
+
+def _chunk(cid, text, page=1, index=0, start=None):
+    md = {"page": page, "chunk_index": index}
+    if start is not None:
+        md.update(start_char=start, end_char=start + len(text))
+    return {"id": cid, "document_id": "d", "text": text, "metadata": md}
+
+
+def test_attached_headings_in_raw_chunks_are_split_off():
+    chunks = [_chunk("d:p1:c0", "Field Guide\nThis guide describes how volunteers count birds in parks.\n"
+                     "Objectives The survey aims to estimate the number of nesting pairs each spring.\n"
+                     "Conclusion Counts were consistent between volunteers across all parks.")]
+    general = build_overview(chunks, {"d": "guide.pdf"})
+    assert "- Objectives The survey" not in general["answer"]
+    assert "- The survey aims to estimate the number of nesting pairs each spring." in general["answer"]
+    objective = build_overview(chunks, {"d": "guide.pdf"}, focus=FOCUS_OBJECTIVE)
+    assert [ln for ln in objective["answer"].split("\n") if ln.startswith("- ")] == [
+        "- The survey aims to estimate the number of nesting pairs each spring. [chunk_id=d:p1:c0]"]
+
+
+def test_metadata_dates_and_labelled_notes_are_excluded():
+    chunks = [_chunk("d:p1:c0", "Annual Garden Report\nPublished: 3 March 2025\nVersion 2.1 was released on 3 March 2025.\n"
+                     "Author: Jane Example prepared this report for the committee.\n"
+                     "NOTE - This copy is a draft and must not be cited.\n"
+                     "The community garden grew vegetables for forty families this year.")]
+    out = build_overview(chunks, {"d": "garden.pdf"})
+    sentences = [ln for ln in out["answer"].split("\n") if ln.startswith("- ")]
+    assert sentences == ["- The community garden grew vegetables for forty families this year. [chunk_id=d:p1:c0]"]
+
+
+def test_duplicate_sentences_are_shown_once():
+    repeated = "The library lends tools to residents free of charge."
+    chunks = [_chunk("d:p1:c0", f"Tool Library\n{repeated} Members borrow drills and ladders every week.\n"
+                     f"Conclusion\n{repeated}")]
+    out = build_overview(chunks, {"d": "tools.pdf"})
+    assert out["answer"].count(repeated) == 1
+
+
+def test_sentences_spanning_a_chunk_boundary_are_never_shown():
+    page = "Cats sleep for most of the afternoon. Older cats prefer warm sunny windowsills in winter."
+    chunks = [_chunk("d:p1:c0", page[:50], index=0, start=0), _chunk("d:p1:c1", page[45:], index=1, start=45)]
+    out = build_overview(chunks, {"d": "cats.pdf"})
+    lines = [ln for ln in out["answer"].split("\n") if ln.startswith("- ")]
+    assert lines == ["- Cats sleep for most of the afternoon. [chunk_id=d:p1:c0]"]
+
+
+def test_sections_do_not_merge_text_across_pages():
+    chunks = [_chunk("d:p1:c0", "1. Main Objective\nThe trial aims to reduce", page=1, start=0),
+              _chunk("d:p2:c0", "waiting times in clinics by half within a year.", page=2, start=0)]
+    # The only objective sentence is split across pages: neither page holds it whole.
+    out = build_overview(chunks, {"d": "trial.pdf"}, focus=FOCUS_OBJECTIVE)
+    assert out["refused"] and "The trial aims" not in out["answer"]
+
+
+def test_objective_question_without_objective_section_says_so():
+    chunks = [_chunk("d:p1:c0", "Composting Guide\nThis guide aims to help households compost kitchen waste safely. "
+                     "Compost needs a balance of green and brown material.\nMethod\nTurn the heap every week.")]
+    out = build_overview(chunks, {"d": "compost.pdf"}, focus=FOCUS_OBJECTIVE)
+    assert not out["refused"]
+    assert "No section is labelled as an objective" in out["answer"]
+    assert "- This guide aims to help households compost kitchen waste safely. [chunk_id=d:p1:c0]" in out["answer"]
+
+
+def test_overview_refuses_when_only_titles_and_metadata_exist():
+    chunks = [_chunk("d:p1:c0", "Quarterly Report\nPublished: 3 March 2025\nTable of Contents\n1. Objectives")]
+    for focus in (FOCUS_GENERAL, FOCUS_OBJECTIVE, FOCUS_TAKEAWAYS):
+        out = build_overview(chunks, {"d": "q.pdf"}, focus=focus)
+        assert out["refused"] and out["citations"] == [] and out["refusal_reason"] == "insufficient_evidence"
 
 
 # ------------------------------------------------------------------ 3. rank-1 passage

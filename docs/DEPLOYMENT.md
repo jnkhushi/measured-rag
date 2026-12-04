@@ -71,12 +71,23 @@ document store.
   - NFKC Unicode normalisation;
   - control, format and private-use characters removed (for example a bullet glyph extracted
     as U+0007); at the start of a line they become list markers;
-  - visually wrapped lines joined into sentences, keeping headings, list items and page
-    boundaries.
-- Document-level questions ("what is this about?", "main objective of this document?") get a
-  positional overview. It is built from the opening sentences and from sections headed
-  summary, objective or conclusion. Every sentence is verbatim and cited, and the answer is
-  labelled as not relevance-ranked.
+  - visually wrapped lines joined into sentences, keeping headings, list items, title and
+    tagline lines, and page boundaries. Numbered headings stay attached to their paragraph,
+    where the shared extractive selector can match them.
+- Document-level questions get a positional answer built from the document's structure,
+  labelled as not relevance-ranked:
+  - "What is this about?": the opening sentences plus one sentence each from sections
+    labelled objective, problem, approach (for example "How the Project Works"), outcomes
+    and conclusion, in document order.
+  - "What is the main objective?": the objective section only. Without one, sentences that
+    state an aim, or the general overview, with a note saying so.
+  - "Key takeaways": the conclusion and outcomes sections.
+  - Numbered headings ("1. Main Objective") and headings glued to their paragraph are
+    recognised. Titles, taglines, dates, metadata lines and labelled notes (such as
+    "NOTE - ...") are excluded, and repeated sentences are shown once.
+  - Every sentence is verbatim from, and cited to, one passage, shown with its page and
+    passage ID. A sentence that no single passage contains is dropped. With no usable
+    sentence, the answer is refused.
 - Questions with no content words get "please ask a more specific question".
 - Every retrieval answer also shows the retrieval rank-1 passage. It is labelled as such and
   not claimed as the answer.

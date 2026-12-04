@@ -13,9 +13,13 @@ NIST pipeline, the benchmarks or the shared extractive generator.
    no content words. Lexical retrieval cannot answer the first kind, and for the
    second the shared relevance check has nothing to measure.
 3. ``build_overview``: answer document-level questions from the document's
-   opening and explicitly headed summary sections (positional selection). Every
-   sentence is copied verbatim from, and cited to, a chunk in the visitor's own
-   index. The result is labelled as positional, not relevance-ranked.
+   structure: its opening paragraph and its labelled sections (objective,
+   problem, approach, outcomes, conclusion), including numbered headings and
+   headings glued to their paragraph. Objective and takeaway questions get the
+   matching section (``overview_focus``). Every sentence is copied verbatim
+   from, and cited to, a single chunk of the visitor's own index; titles,
+   taglines, metadata, labelled notes and duplicates are left out. The result is
+   labelled as positional, not relevance-ranked.
 """
 
 from __future__ import annotations
@@ -84,15 +88,62 @@ def _is_bullet(line: str) -> bool:
     return bool(_BULLET_LINE_RE.match(line))
 
 
-def _looks_like_heading(line: str, prev: str | None, nxt: str | None) -> bool:
-    s = line.strip()
-    if not s or len(s) > _HEADING_MAX_CHARS or s[-1] in _TERMINAL + ",":
+_MINOR_WORDS = frozenset({"a", "an", "the", "of", "and", "or", "for", "to", "in", "on", "with", "by",
+                          "at", "vs", "from", "&", "-", "–", "—"})
+_SHORT_LINE_RATIO = 0.7
+_SHORT_LINE_MIN_WIDTH = 50
+_SHORT_LINE_MAX_CHARS = 120
+
+
+def _title_like(text: str, max_words: int = 8) -> bool:
+    """Heading-style wording: every word of 4+ letters is capitalised ("How the Project Works")."""
+    words = text.split()
+    if not words or len(words) > max_words or not (words[0][0].isupper() or words[0][0].isdigit()):
         return False
+    for w in words:
+        core = w.strip(":()\"'")
+        if not core or core.lower() in _MINOR_WORDS:
+            continue
+        if len(core) >= 4 and core[0].isalpha() and not core[0].isupper():
+            return False
+    return True
+
+
+def _starts_upper(line: str | None) -> bool:
+    s = (line or "").strip()
+    return not s or s[0].isupper() or s[0].isdigit()
+
+
+def _looks_like_heading(line: str, prev: str | None, nxt: str | None, width: float = 0.0) -> bool:
+    s = line.strip()
+    if not s or s[-1] in _TERMINAL + ",":
+        return False
+    nxt_starts = _starts_upper(nxt)
+    # Numbered headings ("1. Main Objective") stay attached to their paragraph, as before:
+    # the shared extractive selector matches question words against them. The overview
+    # parser (_parse_heading) splits them off.
     if _is_bullet(s) or not (s[0].isupper() or s[0].isdigit()):
         return False
-    prev_ends = prev is None or not prev.strip() or prev.strip()[-1] in _TERMINAL
-    nxt_starts = nxt is None or not nxt.strip() or nxt.strip()[0].isupper() or nxt.strip()[0].isdigit()
-    return prev_ends and nxt_starts
+    prev_s = (prev or "").strip()
+    prev_ends = not prev_s or prev_s[-1] in _TERMINAL
+    if len(s) <= _HEADING_MAX_CHARS and prev_ends and nxt_starts:
+        return True
+    # A line much shorter than the page's text width that ends without punctuation is a
+    # standalone line (title, tagline, long heading), not part of a wrapped paragraph.
+    if width >= _SHORT_LINE_MIN_WIDTH and not s.endswith("-"):
+        short = width * _SHORT_LINE_RATIO
+        prev_ok = prev_ends or len(prev_s) <= short
+        return len(s) <= min(short, _SHORT_LINE_MAX_CHARS) and prev_ok and nxt_starts
+    return False
+
+
+def _text_width(lines: list[str]) -> float:
+    """Typical full line length on a page (median of the non-trivial lines)."""
+    lengths = sorted(len(ln) for ln in lines if len(ln) >= 25)
+    if len(lengths) < 3:
+        return 0.0
+    mid = len(lengths) // 2
+    return float(lengths[mid]) if len(lengths) % 2 else (lengths[mid - 1] + lengths[mid]) / 2.0
 
 
 def normalize_page_text(text: str) -> str:
@@ -104,6 +155,7 @@ def normalize_page_text(text: str) -> str:
     """
     text = _clean_chars(text or "")
     lines = [_clean_line(ln) for ln in text.split("\n")]
+    width = _text_width(lines)
     blocks: list[str] = []
     current = ""
     for i, line in enumerate(lines):
@@ -122,8 +174,8 @@ def normalize_page_text(text: str) -> str:
         starts_block = (
             not current
             or _is_bullet(line)
-            or _looks_like_heading(line, prev, nxt)
-            or _looks_like_heading(current, None, line)
+            or _looks_like_heading(line, prev, nxt, width)
+            or _looks_like_heading(current, None, line, width)
         )
         if current == "-":
             current = "- " + line
@@ -171,51 +223,351 @@ def classify_question(question: str) -> str:
     return QUESTION_SPECIFIC
 
 
-# --- 3. positional overview -----------------------------------------------------
+# --- 3. structural overview -----------------------------------------------------
+#
+# Document-level answers are assembled from the document's structure: its opening
+# paragraph and its labelled sections (objective, problem, approach, outcomes,
+# conclusion). Sentences are copied verbatim from the visitor's own chunks and cited
+# to the chunk that contains them; nothing is paraphrased or generated.
 
-_LEAD_SECTIONS = ("abstract", "executive summary", "summary", "overview", "introduction", "purpose",
-                  "objective", "objectives", "goal", "goals", "aim", "aims", "scope")
-_CLOSING_SECTIONS = ("conclusion", "conclusions", "in summary", "summary and conclusion", "closing remarks")
-_SECTION_RE = re.compile(
-    r"^\s*(?:\d+(?:\.\d+)*\.?\s+)?(" + "|".join(re.escape(s) for s in _LEAD_SECTIONS + _CLOSING_SECTIONS)
-    + r")\s*:?\s*$",
+ROLE_INTRO = "intro"
+ROLE_SUMMARY = "summary"
+ROLE_OBJECTIVE = "objective"
+ROLE_PROBLEM = "problem"
+ROLE_APPROACH = "approach"
+ROLE_OUTCOMES = "outcomes"
+ROLE_LIMITATIONS = "limitations"
+ROLE_CONCLUSION = "conclusion"
+ROLE_OTHER = "other"
+
+# First match wins ("Summary and Conclusion" is a conclusion).
+_ROLE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
+    (role, re.compile(pattern))
+    for role, pattern in (
+        (ROLE_CONCLUSION, r"\b(conclusions?|concluding|closing remarks|final remarks)\b"),
+        (ROLE_SUMMARY, r"\b(abstract|executive summary|summary|introduction|overview)\b"),
+        (ROLE_OBJECTIVE, r"\b(objectives?|aims?|goals?|purpose|mission)\b"),
+        (ROLE_PROBLEM, r"\b(problems?|challenges?|motivation|background|rationale)\b"),
+        (ROLE_APPROACH, r"\b(approach|methods?|methodology|solution|design|architecture|implementation)\b"
+                        r"|\bhow\b.*\bworks?\b"),
+        (ROLE_OUTCOMES, r"\b(outcomes?|results?|findings|deliverables|impact|benefits)\b"),
+        (ROLE_LIMITATIONS, r"\b(limitations?|risks?|caveats?)\b"),
+    )
+)
+# A heading glued to its paragraph ("2. The Problem Official stations ...") is only split
+# off when the heading ends in one of these words.
+_HEADING_LAST_WORDS = frozenset({
+    "abstract", "summary", "introduction", "overview", "conclusion", "conclusions", "remarks",
+    "objective", "objectives", "aim", "aims", "goal", "goals", "purpose", "mission", "problem",
+    "problems", "challenge", "challenges", "motivation", "background", "rationale", "approach",
+    "method", "methods", "methodology", "solution", "design", "architecture", "implementation",
+    "work", "works", "outcome", "outcomes", "result", "results", "findings", "deliverables",
+    "impact", "benefits", "limitation", "limitations", "risks", "caveats",
+})
+_ROLE_TITLES = {
+    ROLE_INTRO: "Opening",
+    ROLE_SUMMARY: "Summary",
+    ROLE_OBJECTIVE: "Objective",
+    ROLE_PROBLEM: "Problem",
+    ROLE_APPROACH: "Approach",
+    ROLE_OUTCOMES: "Outcomes",
+    ROLE_LIMITATIONS: "Limitations",
+    ROLE_CONCLUSION: "Conclusion",
+}
+
+_SECTION_NUMBER_RE = re.compile(r"^(\d{1,2}(?:\.\d{1,2})*)\.?\s+(?=\S)")
+_TITLE_BLOCK_MAX_WORDS = 5  # before any body text, longer role-bearing lines are titles
+_MIN_SENTENCE_WORDS = 5
+
+# Labelled notes, disclaimers and metadata: never overview sentences.
+_LABELLED_NOTE_RE = re.compile(
+    r"^(?:[A-Z][A-Z0-9&/]+\s+){0,4}[A-Z][A-Z0-9&/]+\s*[:|\-–—�]\s"
+)
+_METADATA_RE = re.compile(
+    r"^(?:published|publication date|date|version|revision|author|authors|prepared by|written by|"
+    r"copyright|©|all rights reserved|page \d|last updated|updated|doi|isbn|issn|keywords|"
+    r"contact|email|tel|phone)\b",
     re.IGNORECASE,
 )
+_DATE_RE = re.compile(
+    r"\b(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}-\d{2}-\d{2}|"
+    r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{1,2},?\s+\d{4}|"
+    r"\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{4})\b",
+    re.IGNORECASE,
+)
+_OBJECTIVE_CUE_RE = re.compile(
+    r"\b(objectives?|aims?\s+to|goals?|purpose|intended\s+to|designed\s+to|seeks?\s+to)\b", re.IGNORECASE
+)
 
+FOCUS_GENERAL = "general"
+FOCUS_OBJECTIVE = "objective"
+FOCUS_TAKEAWAYS = "takeaways"
+
+_FOCUS_OBJECTIVE_RE = re.compile(r"\b(objectives?|aims?|goals?|purpose|intent(?:ion)?|mission)\b", re.IGNORECASE)
+_FOCUS_TAKEAWAYS_RE = re.compile(r"\b(takeaways?|conclusions?|conclude)\b", re.IGNORECASE)
+
+_POSITIONAL = "positional selection, not a relevance-ranked answer"
 OVERVIEW_LABEL = (
-    "Document overview: sentences taken from the opening of each document and from sections "
-    "headed as summaries, objectives or conclusions (positional selection, not a "
-    "relevance-ranked answer)."
+    "Document overview: sentences copied from each document's opening and from its labelled "
+    f"sections (objective, problem, approach, outcomes, conclusion); {_POSITIONAL}."
+)
+OBJECTIVE_LABEL = (
+    "Document objective: sentences copied from the section each document labels as its "
+    f"objective; {_POSITIONAL}."
+)
+TAKEAWAYS_LABEL = (
+    f"Key takeaways: sentences copied from each document's conclusion and outcomes sections; {_POSITIONAL}."
 )
 
 
-def _sentences_after(text: str, start_line: int, limit: int) -> list[str]:
-    body = "\n".join(text.split("\n")[start_line:])
-    picked: list[str] = []
-    for raw in _split_sentences(body):
-        cleaned = _clean_candidate(raw)
-        # Complete sentences only: titles and headings carry no terminal punctuation.
-        if _candidate_quality(raw, cleaned, 0) is None or cleaned[-1:] not in ".!?":
+def overview_focus(question: str) -> str:
+    """Which part of the document an overview question asks for."""
+    q = question or ""
+    if _FOCUS_OBJECTIVE_RE.search(q):
+        return FOCUS_OBJECTIVE
+    if _FOCUS_TAKEAWAYS_RE.search(q):
+        return FOCUS_TAKEAWAYS
+    return FOCUS_GENERAL
+
+
+def _role_of(phrase: str) -> str | None:
+    low = phrase.lower()
+    for role, pattern in _ROLE_PATTERNS:
+        if pattern.search(low):
+            return role
+    return None
+
+
+def _heading_word(word: str) -> bool:
+    core = word.strip(":()\"'")
+    return bool(core) and (core[0].isupper() or core[0].isdigit() or core.lower() in _MINOR_WORDS)
+
+
+class _Heading:
+    __slots__ = ("text", "role", "number", "body", "words")
+
+    def __init__(self, text: str, role: str | None, number: tuple[int, ...] | None, body: str, words: int):
+        self.text, self.role, self.number, self.body, self.words = text, role, number, body, words
+
+
+def _parse_heading(line: str) -> _Heading | None:
+    """Recognise a heading line, or a heading glued to the start of its paragraph."""
+    s = line.strip()
+    m = _SECTION_NUMBER_RE.match(s)
+    number = tuple(int(x) for x in m.group(1).split(".")) if m else None
+    rest = s[m.end():] if m else s
+    if not rest or not (rest[0].isupper() or rest[0].isdigit()):
+        return None
+    words = rest.split()
+    # Whole line: short, no sentence punctuation. A colon only ends a heading in title case
+    # ("Risks include:" introduces a list).
+    if (
+        rest[-1] not in ".!?,;"
+        and len(words) <= 10
+        and len(s) <= 90
+        and (not rest.endswith(":") or _title_like(rest, max_words=10))
+    ):
+        return _Heading(s.rstrip(":").strip(), _role_of(rest), number, "", len(words))
+    # Glued heading: title-case words ending in a section word, then a capitalised sentence.
+    max_words = 6 if number else 4
+    for k in range(min(max_words, len(words) - 1), 0, -1):
+        head = words[:k]
+        if not all(_heading_word(w) for w in head):
             continue
-        picked.append(cleaned)
-        if len(picked) >= limit:
-            break
-    return picked
+        if head[-1].strip(":").lower() not in _HEADING_LAST_WORDS:
+            continue
+        if not _starts_upper(words[k]):
+            continue
+        role = _role_of(" ".join(head))
+        if role is None:
+            continue
+        body = rest.split(None, k)[k]
+        prefix = s[: len(s) - len(rest)]
+        return _Heading((prefix + " ".join(head)).rstrip(":").strip(), role, number, body, k)
+    if number:
+        return _Heading("", None, number, rest, 0)  # numbered paragraph or list item
+    return None
+
+
+def _continues(number: tuple[int, ...], last: tuple[int, ...] | None) -> bool:
+    if last is None:
+        return number[0] == 1
+    if len(number) > 1:
+        return number[0] in (last[0], last[0] + 1)
+    return number[0] == last[0] + 1
+
+
+def _is_note_or_metadata(sentence: str) -> bool:
+    s = sentence.strip()
+    if _LABELLED_NOTE_RE.match(s) or _METADATA_RE.match(s):
+        return True
+    return bool(_DATE_RE.search(s)) and len(s.split()) < 12
 
 
 def _collapse(s: str) -> str:
     return re.sub(r"\s+", " ", s).strip()
 
 
+def _chunk_id(c: Mapping[str, Any]) -> str:
+    return str(c.get("id") or c.get("chunk_id") or "")
+
+
+def _md(c: Mapping[str, Any]) -> Mapping[str, Any]:
+    return c.get("metadata") or {}
+
+
+def _page_units(doc_chunks: list[Mapping[str, Any]]) -> list[tuple[int, str, list[Mapping[str, Any]]]]:
+    """(page, page text, chunks) per page, the page text rebuilt from chunk offsets.
+
+    If the offsets are missing or inconsistent, each chunk is its own unit, so a
+    sentence is never assembled from text that no single chunk contains.
+    """
+    pages: dict[int, list[Mapping[str, Any]]] = {}
+    for c in doc_chunks:
+        pages.setdefault(int(_md(c).get("page") or 0), []).append(c)
+    units: list[tuple[int, str, list[Mapping[str, Any]]]] = []
+    for page in sorted(pages):
+        cs = sorted(pages[page], key=lambda c: int(_md(c).get("chunk_index") or 0))
+        text = _rebuild(cs)
+        if text is None:
+            units.extend((page, str(c.get("text") or ""), [c]) for c in cs)
+        else:
+            units.append((page, text, cs))
+    return units
+
+
+def _rebuild(cs: list[Mapping[str, Any]]) -> str | None:
+    spans = []
+    for c in cs:
+        start, end, text = _md(c).get("start_char"), _md(c).get("end_char"), str(c.get("text") or "")
+        if not isinstance(start, int) or not isinstance(end, int) or end - start != len(text) or start < 0:
+            return None
+        spans.append((start, text))
+    size = max(start + len(text) for start, text in spans)
+    buf: list[str | None] = [None] * size
+    for start, text in spans:
+        for i, ch in enumerate(text):
+            if buf[start + i] is not None and buf[start + i] != ch:
+                return None
+            buf[start + i] = ch
+    return "".join(ch if ch is not None else " " for ch in buf)
+
+
+class _Sentence:
+    __slots__ = ("role", "heading", "section", "page", "chunk", "text")
+
+    def __init__(self, role: str, heading: str, section: int, page: int, chunk: Mapping[str, Any], text: str):
+        self.role, self.heading, self.section = role, heading, section
+        self.page, self.chunk, self.text = page, chunk, text
+
+
+def _document_sentences(doc_chunks: list[Mapping[str, Any]]) -> list[_Sentence]:
+    """Complete, citable sentences of one document, each tagged with its section."""
+    out: list[_Sentence] = []
+    role, heading, section = ROLE_INTRO, "", 0
+    seen_body = False
+    numbered_doc = False
+    last_number: tuple[int, ...] | None = None
+    for page, text, cs in _page_units(doc_chunks):
+        hay = [(c, _collapse(str(c.get("text") or ""))) for c in cs]
+        for line in text.split("\n"):
+            if not line.strip():
+                continue
+            closed = False  # a labelled note ends the rest of its paragraph
+            h = _parse_heading(line)
+            body = line
+            if h is not None:
+                body = h.body
+                new_role: str | None = None
+                if h.role and h.text:
+                    if seen_body or h.words <= _TITLE_BLOCK_MAX_WORDS:
+                        new_role = h.role
+                elif seen_body and h.text and h.number and _continues(h.number, last_number):
+                    new_role = ROLE_OTHER
+                elif seen_body and h.text and not h.number and not numbered_doc:
+                    new_role = ROLE_OTHER
+                elif seen_body and not h.text and h.number and last_number and _continues(h.number, last_number):
+                    new_role = ROLE_OTHER  # unrecognised numbered section glued to its text
+                if new_role is not None:
+                    role, heading, section = new_role, h.text, section + 1
+                    if h.number:
+                        last_number = h.number
+                        numbered_doc = True
+            if not body.strip():
+                continue
+            seen_body = True
+            for raw in _split_sentences(body):
+                cleaned = _clean_candidate(raw)
+                if not cleaned or closed:
+                    continue
+                if _is_note_or_metadata(cleaned):
+                    closed = True  # what follows a note belongs to the note
+                    continue
+                if (
+                    cleaned[-1] not in ".!?"
+                    or not (cleaned[0].isupper() or cleaned[0].isdigit())
+                    or len(cleaned.split()) < _MIN_SENTENCE_WORDS
+                    or _candidate_quality(raw, cleaned, 0) is None
+                ):
+                    continue
+                needle = _collapse(cleaned)
+                chunk = next((c for c, h_text in hay if needle in h_text), None)
+                if chunk is None:
+                    continue  # spans a chunk boundary: no single passage can be cited
+                out.append(_Sentence(role, heading, section, page, chunk, cleaned))
+    return out
+
+
+def _take(sentences: list[_Sentence], roles: tuple[str, ...], limit: int) -> list[_Sentence]:
+    return [s for s in sentences if s.role in roles][:limit]
+
+
+def _general(sentences: list[_Sentence]) -> list[_Sentence]:
+    picks = _take(sentences, (ROLE_INTRO,), 2) or _take(sentences, (ROLE_SUMMARY,), 2)
+    for role in (ROLE_OBJECTIVE, ROLE_PROBLEM, ROLE_APPROACH, ROLE_OUTCOMES, ROLE_CONCLUSION):
+        picks += _take(sentences, (role,), 1)
+    position = {id(s): i for i, s in enumerate(sentences)}
+    return sorted(picks, key=lambda s: position[id(s)]) or sentences[:2]  # document order
+
+
+def _select(sentences: list[_Sentence], focus: str) -> tuple[list[_Sentence], str | None]:
+    """Sentences for one document, and a note when the requested section is missing."""
+    if focus == FOCUS_OBJECTIVE:
+        picks = _take(sentences, (ROLE_OBJECTIVE,), 3)
+        if picks:
+            return picks, None
+        stated = [s for s in sentences if s.role in (ROLE_INTRO, ROLE_SUMMARY) and _OBJECTIVE_CUE_RE.search(s.text)]
+        if stated:
+            return stated[:2], "No section is labelled as an objective; these opening sentences state an aim."
+        return _general(sentences), "No section is labelled as an objective; showing the general overview."
+    if focus == FOCUS_TAKEAWAYS:
+        picks = _take(sentences, (ROLE_CONCLUSION,), 2) + _take(sentences, (ROLE_OUTCOMES,), 1)
+        if picks:
+            return picks, None
+        return _general(sentences), "No conclusion or outcomes section was found; showing the general overview."
+    return _general(sentences), None
+
+
+def _dedupe(picks: list[_Sentence], seen: list[str]) -> list[_Sentence]:
+    out = []
+    for s in picks:
+        key = _collapse(s.text).lower()
+        if any(key in k or k in key for k in seen):
+            continue
+        seen.append(key)
+        out.append(s)
+    return out
+
+
 def build_overview(
     chunks: Iterable[Mapping[str, Any]],
     document_names: Mapping[str, str],
     *,
-    max_passages: int = 5,
+    focus: str = FOCUS_GENERAL,
 ) -> dict[str, Any]:
-    """Select cited overview sentences from the visitor's own chunks.
+    """Select cited sentences from the visitor's own chunks.
 
-    Returns {"answer", "citations", "evidence", "refused", "refusal_reason"}.
+    Returns {"label", "answer", "citations", "evidence", "refused", "refusal_reason"}.
     Every sentence is verified to occur verbatim (whitespace-collapsed) in the
     chunk it cites; unverifiable sentences are dropped.
     """
@@ -225,78 +577,61 @@ def build_overview(
         if doc_id in document_names:
             by_doc.setdefault(doc_id, []).append(c)
 
-    def order(c: Mapping[str, Any]) -> tuple[int, int]:
-        md = c.get("metadata") or {}
-        return (int(md.get("page") or 0), int(md.get("chunk_index") or 0))
-
-    picks: list[tuple[Mapping[str, Any], list[str], str]] = []
-    for doc_id in document_names:  # document upload order
-        doc_chunks = sorted(by_doc.get(doc_id, []), key=order)
-        if not doc_chunks:
-            continue
-        lead, closing = [], []
-        for c in doc_chunks:
-            lines = str(c.get("text") or "").split("\n")
-            for i, line in enumerate(lines):
-                m = _SECTION_RE.match(line)
-                if not m:
-                    continue
-                name = m.group(1).lower()
-                target = closing if name in _CLOSING_SECTIONS else lead
-                sents = _sentences_after(str(c.get("text") or ""), i + 1, 1)
-                if sents:
-                    target.append((c, sents, m.group(1).strip()))
-                break
-        first = doc_chunks[0]
-        opening = (first, _sentences_after(str(first.get("text") or ""), 0, 2), "opening")
-        doc_picks = [opening] + lead[:2] + closing[-1:]
-        seen_ids: set[str] = set()
-        for c, sents, label in doc_picks:
-            cid = str(c.get("id") or c.get("chunk_id") or "")
-            if not sents or cid in seen_ids:
-                continue
-            seen_ids.add(cid)
-            picks.append((c, sents, label))
-
-    picks = picks[:max_passages]
     lines_out: list[str] = []
     citations: list[str] = []
-    evidence: list[dict[str, Any]] = []
-    for rank, (c, sents, label) in enumerate(picks, start=1):
-        cid = str(c.get("id") or c.get("chunk_id") or "")
-        chunk_text = str(c.get("text") or "")
-        haystack = _collapse(chunk_text)
-        verified = [s for s in sents if _collapse(s) and _collapse(s) in haystack]
-        if not verified:
+    evidence: dict[str, dict[str, Any]] = {}
+    seen: list[str] = []
+    for doc_id, doc_name in document_names.items():  # document upload order
+        sentences = _document_sentences(by_doc.get(doc_id, []))
+        picks, note = _select(sentences, focus)
+        picks = _dedupe(picks, seen)
+        if not picks:
             continue
-        md = c.get("metadata") or {}
-        for s in verified:
-            lines_out.append(f"- {s} [chunk_id={cid}]")
-        citations.append(cid)
-        evidence.append(
-            {
-                "chunk_id": cid,
-                "rank": rank,
-                "score": None,
-                "document_name": document_names.get(str(c.get("document_id")), "document"),
-                "page": md.get("page"),
-                "section": label,
-                "text": chunk_text[:2000],
-            }
-        )
-    if not lines_out:
+        if note:
+            lines_out.append(f"{doc_name}: {note}")
+        group: tuple[int, int] | None = None
+        for s in picks:
+            cid = _chunk_id(s.chunk)
+            haystack = _collapse(str(s.chunk.get("text") or ""))
+            if not cid or _collapse(s.text) not in haystack:
+                continue  # defensive: never show a sentence its cited passage lacks
+            if group != (s.section, s.page):
+                group = (s.section, s.page)
+                title = _ROLE_TITLES.get(s.role, "Section")
+                where = '"' + s.heading + '", ' if s.heading else ""
+                page = s.page if s.page else "—"
+                lines_out.append(f"{title} ({where}{doc_name}, page {page}):")
+            lines_out.append(f"- {s.text} [chunk_id={cid}]")
+            if cid not in evidence:
+                citations.append(cid)
+                evidence[cid] = {
+                    "chunk_id": cid,
+                    "rank": len(evidence) + 1,
+                    "score": None,
+                    "document_name": doc_name,
+                    "page": _md(s.chunk).get("page"),
+                    "section": s.heading or _ROLE_TITLES.get(s.role, ""),
+                    "text": str(s.chunk.get("text") or "")[:2000],
+                }
+            elif s.heading and s.heading not in str(evidence[cid]["section"]):
+                evidence[cid]["section"] = f"{evidence[cid]['section']}; {s.heading}"
+
+    label = {FOCUS_OBJECTIVE: OBJECTIVE_LABEL, FOCUS_TAKEAWAYS: TAKEAWAYS_LABEL}.get(focus, OVERVIEW_LABEL)
+    if not citations:
         return {
+            "label": label,
             "answer": "No overview could be assembled: no complete sentences were found in the "
-                      "documents' opening or summary sections. Try a more specific question.",
+                      "documents' opening or labelled sections. Try a more specific question.",
             "citations": [],
-            "evidence": evidence,
+            "evidence": [],
             "refused": True,
             "refusal_reason": "insufficient_evidence",
         }
     return {
+        "label": label,
         "answer": "\n".join(lines_out),
         "citations": citations,
-        "evidence": evidence,
+        "evidence": list(evidence.values()),
         "refused": False,
         "refusal_reason": None,
     }
