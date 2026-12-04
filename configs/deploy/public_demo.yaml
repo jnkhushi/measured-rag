@@ -17,7 +17,7 @@ index:
 
 manifest:
   path: data/raw/nist_only_source_manifest.yaml
-  sha256: bbd29a73da173978fe83d8a1cc9a8ebf4a3691d620e241dee67813207b0c97e2
+  sha256: 6a3bf4c2ab85d8b74a3d84d6e6e78289df146b7c4e9a0e99a30ed54424d8fea5
 
 approved_source_ids:
   - nist-csf-2.0-overview
