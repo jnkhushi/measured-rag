@@ -763,7 +763,7 @@ def test_page_labels_overview_mode_and_shows_rank1_passage(public):
     at = testing.AppTest.from_file(str(REPO / "app/streamlit_public.py"), default_timeout=120)
     at.run()
     nav = at.sidebar.radio[0]
-    nav.set_value(next(o for o in nav.options if "Try with your own PDF" in o)).run()
+    nav.set_value(next(o for o in nav.options if "AI Workspace" in o)).run()
     at.file_uploader[0].upload("overview.pdf", OVERVIEW_DOC, "application/pdf").run()
     assert not at.exception and not at.error
 

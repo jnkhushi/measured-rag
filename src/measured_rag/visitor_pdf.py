@@ -105,6 +105,7 @@ ERROR_MESSAGES = {
     "empty_question": "Enter a question.",
     "no_documents": "Upload a PDF before asking questions.",
     "question_limit": "Question limit reached for this session. Start a fresh session to continue.",
+    "no_selection": "Select at least one document to search.",
     "vague_question": (
         "Please ask a more specific question (for example, name a topic, term or section), "
         "or ask for an overview, such as \"What is this document about?\""
@@ -306,6 +307,8 @@ class ChatTurn:
     mode: str = "retrieval"
     # The retrieval rank-1 passage, shown even when the answer did not select it.
     top_passage: dict[str, Any] | None = None
+    # Display names of the documents this question searched (the visitor's selection).
+    searched: list[str] = field(default_factory=list)
 
 
 def _expire_callback(ref: weakref.ReferenceType) -> None:
@@ -327,6 +330,10 @@ class VisitorWorkspace:
         self.documents: dict[str, VisitorDocument] = {}
         # Per document: section-aligned passages cited by overview answers (in memory only).
         self.section_passages: dict[str, list[dict[str, Any]]] = {}
+        # Per document: the normalised page text that was indexed (preview) and the indexed
+        # chunks, vectors and document record (to search a subset of documents). Memory only.
+        self.page_text: dict[str, list[str]] = {}
+        self._indexed: dict[str, tuple[list[Chunk], Any, Document]] = {}
         self.chat: list[ChatTurn] = []
         self.questions_asked = 0
         self.expired = False
@@ -372,6 +379,8 @@ class VisitorWorkspace:
         self.index = EphemeralIndex()
         self.documents.clear()
         self.section_passages.clear()
+        self.page_text.clear()
+        self._indexed.clear()
         self.chat.clear()
         self.expired = self.expired or expired
         _release_active(self._slot)
@@ -489,6 +498,8 @@ class VisitorWorkspace:
             self.index.upsert(chunks, vectors, documents=[document], embedding_model_id=embedder.model_id)
             self.documents[doc_id] = record
             self.section_passages[doc_id] = section_passages
+            self.page_text[doc_id] = pages
+            self._indexed[doc_id] = (chunks, vectors, document)
             self.touch()
             self._arm_timer()
         emit_event(_LOGGER, "visitor_pdf_indexed", stage="visitor_pdf", outcome="success",
@@ -504,6 +515,8 @@ class VisitorWorkspace:
             self.index.remove_document_metadata(doc_id)
             del self.documents[doc_id]
             self.section_passages.pop(doc_id, None)
+            self.page_text.pop(doc_id, None)
+            self._indexed.pop(doc_id, None)
             if not self.documents:
                 self.chat.clear()
                 _release_active(self._slot)
@@ -511,7 +524,31 @@ class VisitorWorkspace:
             return True
 
     # -- questions --
-    def ask(self, question: Any) -> ChatTurn:
+    def page_preview(self, doc_id: str, page: int) -> str | None:
+        """The indexed (normalised) text of one page of this workspace's own document."""
+        with self._lock:
+            pages = self.page_text.get(doc_id)
+            if pages is None or not 1 <= page <= len(pages):
+                return None
+            self.touch()
+            return pages[page - 1]
+
+    def _scoped_index(self, doc_ids: list[str]) -> LocalVectorStore:
+        """The full index, or a temporary in-memory index holding only the selected documents.
+
+        The same chunks, vectors and retrieval run on fewer documents: searching a subset
+        changes which documents are searched, not how they are searched.
+        """
+        if set(doc_ids) == set(self.documents):
+            return self.index
+        scoped = EphemeralIndex()
+        for doc_id in doc_ids:
+            chunks, vectors, document = self._indexed[doc_id]
+            scoped.upsert(chunks, vectors, documents=[document], embedding_model_id=HashingEmbedder().model_id)
+        return scoped
+
+    def ask(self, question: Any, doc_ids: Any = None) -> ChatTurn:
+        """Answer from this workspace's documents; ``doc_ids`` limits the search (default: all)."""
         from measured_rag.pipeline.local import run_local_query
 
         limits = self.limits
@@ -524,6 +561,11 @@ class VisitorWorkspace:
                 raise VisitorPdfError("expired", limits)
             if not self.documents:
                 raise VisitorPdfError("no_documents", limits)
+            # Only this workspace's own document ids are honoured; anything else is ignored.
+            selected = list(self.documents) if doc_ids is None else [
+                d for d in self.documents if d in {str(x) for x in doc_ids}]
+            if not selected:
+                raise VisitorPdfError("no_selection", limits)
             if self.questions_asked >= limits.max_questions:
                 raise VisitorPdfError("question_limit", limits)
             kind = classify_question(q)
@@ -531,13 +573,17 @@ class VisitorWorkspace:
                 raise VisitorPdfError("vague_question", limits)
             self.questions_asked += 1
             self.touch()
-            names = {d.doc_id: d.display_name for d in self.documents.values()}
+            names = {d: self.documents[d].display_name for d in selected}
             if kind == QUESTION_OVERVIEW:
-                passages = [p for doc_id in self.documents for p in self.section_passages.get(doc_id, [])]
+                passages = [p for doc_id in selected for p in self.section_passages.get(doc_id, [])]
                 turn = _build_overview_turn(q, passages, names)
             else:
-                result = run_local_query(q, strategy="hybrid_rrf", store=self.index, top_k=limits.top_k)
+                store = self._scoped_index(selected)
+                result = run_local_query(q, strategy="hybrid_rrf", store=store, top_k=limits.top_k)
+                if store is not self.index:
+                    store.close()
                 turn = _build_turn(q, result, names)
+            turn.searched = [names[d] for d in selected]
             self.chat.append(turn)
             del self.chat[: max(0, len(self.chat) - limits.max_chat_turns)]
             return turn

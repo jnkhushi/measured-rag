@@ -37,7 +37,7 @@ REPO = Path(__file__).resolve().parents[2]
 PUBLIC_ENTRY = REPO / "app/streamlit_public.py"
 NIST_INDEX = REPO / "data/index/snapshots/nist-only-reliability-v1/nist-only-index.json"
 NIST_MANIFEST = REPO / "data/raw/nist_only_source_manifest.yaml"
-PDF_LABEL = "Try with your own PDF"
+PDF_LABEL = "AI Workspace"
 
 DOC_A = make_pdf([
     "Orbital maintenance manual.\nThe coolant pump must be inspected every 90 days by a certified technician.",
@@ -404,7 +404,7 @@ def test_two_visitors_in_the_public_app_are_isolated(public):
     # Removing in one session leaves the other untouched.
     next(b for b in alice.button if b.label == "Remove").click().run()
     assert wa.documents == {} and len(wb.documents) == 1
-    next(b for b in bob.button if b.label == "Start fresh session").click().run()
+    next(b for b in bob.button if b.label == "Reset workspace").click().run()
     assert wb.documents == {} and wb.chat == []
 
 
@@ -463,3 +463,115 @@ def test_page_is_not_offered_in_local_mode(monkeypatch):
 
     assert PDF_LABEL not in " ".join(sa.page_options(read_only=False))
     assert PDF_LABEL in " ".join(sa.page_options(read_only=True))
+
+
+# ------------------------------------------------------------------ AI Workspace: scope, preview, multi-upload
+
+
+def test_questions_search_only_the_selected_documents():
+    ws = VisitorWorkspace()
+    da, db = ws.add_pdf("a.pdf", DOC_A), ws.add_pdf("b.pdf", DOC_B)
+    both = ws.ask("At what age are ferret kits weaned?")
+    assert "eight weeks" in both.answer and both.searched == ["a.pdf", "b.pdf"]
+
+    only_a = ws.ask("At what age are ferret kits weaned?", [da.doc_id])
+    assert only_a.searched == ["a.pdf"]
+    assert "eight weeks" not in only_a.answer
+    assert all(e["chunk_id"].startswith(da.doc_id) for e in only_a.evidence)
+    only_b = ws.ask("At what age are ferret kits weaned?", [db.doc_id])
+    assert "eight weeks" in only_b.answer and all(c.startswith(db.doc_id) for c in only_b.citations)
+    # The full index is unchanged by scoped questions.
+    assert _doc_ids(ws) == {da.doc_id, db.doc_id}
+
+    overview = ws.ask("What is this document about?", [db.doc_id])
+    assert all(e["chunk_id"].startswith(db.doc_id) for e in overview.evidence)
+
+
+def test_selection_accepts_only_own_documents():
+    ws, other = VisitorWorkspace(), VisitorWorkspace()
+    ws.add_pdf("a.pdf", DOC_A)
+    foreign = other.add_pdf("b.pdf", DOC_B)
+    with pytest.raises(VisitorPdfError) as exc:
+        ws.ask("How often must the coolant pump be inspected?", [])
+    assert exc.value.code == "no_selection"
+    with pytest.raises(VisitorPdfError) as exc:
+        ws.ask("At what age are ferret kits weaned?", [foreign.doc_id])
+    assert exc.value.code == "no_selection"
+    assert ws.questions_asked == 0
+
+
+def test_page_preview_is_the_indexed_text_and_is_deleted_with_the_document():
+    ws = VisitorWorkspace()
+    doc = ws.add_pdf("a.pdf", DOC_A)
+    assert "coolant pump" in ws.page_preview(doc.doc_id, 1)
+    assert "locker seven" in ws.page_preview(doc.doc_id, 2)
+    assert ws.page_preview(doc.doc_id, 0) is None and ws.page_preview(doc.doc_id, 3) is None
+    assert ws.page_preview("pdf-unknown", 1) is None
+    ws.remove_document(doc.doc_id)
+    assert ws.page_text == {} and ws._indexed == {} and ws.page_preview(doc.doc_id, 1) is None
+    ws.add_pdf("a.pdf", DOC_A)
+    ws.reset()
+    assert ws.page_text == {} and ws._indexed == {}
+
+
+def test_full_workspace_journey_in_the_public_app(public):
+    testing = pytest.importorskip("streamlit.testing.v1")
+    at = _open_pdf_page(testing)
+    # Two PDFs in one upload.
+    at.file_uploader[0].upload("manual.pdf", DOC_A, "application/pdf").upload(
+        "ferrets.pdf", DOC_B, "application/pdf").run()
+    assert not at.exception and not at.error, [e.value for e in at.error]
+    ws = _workspace(at)
+    assert sorted(d.display_name for d in ws.documents.values()) == ["ferrets.pdf", "manual.pdf"]
+    text = _texts(at)
+    assert "manual.pdf" in text and "ferrets.pdf" in text and "passages indexed" in text
+    assert "2 of 2 pages" in text
+
+    # Preview the extracted text of the second page.
+    a_id = next(d.doc_id for d in ws.documents.values() if d.display_name == "manual.pdf")
+    at.number_input(key=f"visitor_pdf_preview_{a_id}").set_value(2).run()
+    assert "locker seven" in _texts(at)
+
+    # Search only the manual: a ferret question finds no ferret evidence.
+    at.multiselect(key="visitor_pdf_scope").set_value([a_id]).run()
+    at.chat_input[0].set_value("At what age are ferret kits weaned?").run()
+    assert not at.exception
+    turn = ws.chat[-1]
+    assert turn.searched == ["manual.pdf"] and "eight weeks" not in turn.answer
+
+    # Search both: answered with a citation and a page reference.
+    at.multiselect(key="visitor_pdf_scope").set_value(list(ws.documents)).run()
+    at.chat_input[0].set_value("At what age are ferret kits weaned?").run()
+    turn = ws.chat[-1]
+    assert "eight weeks" in turn.answer and turn.citations
+    assert any(e["page"] == 2 and e["document_name"] == "ferrets.pdf" for e in turn.evidence)
+    text = _texts(at)
+    assert "Searched 2 documents" in text and len(ws.chat) == 2  # history kept
+
+    # An unsupported question is reported as insufficient evidence.
+    at.chat_input[0].set_value("What is the boiling point of tungsten?").run()
+    if ws.chat[-1].refused:
+        assert "Insufficient evidence" in _texts(at)
+
+    # Deselecting everything disables asking.
+    at.multiselect(key="visitor_pdf_scope").set_value([]).run()
+    assert at.chat_input[0].disabled and "Select at least one document" in _texts(at)
+
+    # Remove one document, then reset the workspace.
+    next(b for b in at.button if b.label == "Remove").click().run()
+    assert len(ws.documents) == 1 and not at.exception
+    next(b for b in at.button if b.label == "Reset workspace").click().run()
+    assert ws.documents == {} and ws.chat == [] and ws.page_text == {}
+    assert "No documents yet" in _texts(at)
+
+
+def test_uploading_more_files_than_the_limit_adds_only_what_fits(public):
+    testing = pytest.importorskip("streamlit.testing.v1")
+    at = _open_pdf_page(testing)
+    up = at.file_uploader[0]
+    for i in range(4):
+        up = up.upload(f"doc{i}.pdf", DOC_A, "application/pdf")
+    up.run()
+    assert not at.exception
+    assert len(_workspace(at).documents) == 3
+    assert "1 file(s) not added" in _texts(at)
