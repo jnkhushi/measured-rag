@@ -26,6 +26,7 @@ from app.ui.pages import (  # noqa: E402
     benchmark_lab,
     dashboard,
     document_management,
+    explore_reliability,
     knowledge_base,
 )
 from app.ui.theme import (  # noqa: E402
@@ -48,6 +49,7 @@ PAGE_OPTIONS = {
     "▱  Document Management": "Document Management",
     "◈  Ask Documents": "Ask Documents",
     "▥  Benchmark Lab": "Benchmark Lab",
+    "◇  Explore Reliability": "Explore Reliability",
 }
 PAGE_RENDERERS = {
     "Dashboard": dashboard.render,
@@ -55,6 +57,7 @@ PAGE_RENDERERS = {
     "Document Management": document_management.render,
     "Ask Documents": ask_documents.render,
     "Benchmark Lab": benchmark_lab.render,
+    "Explore Reliability": explore_reliability.render,
 }
 # Public demo only: a separate, visitor-isolated temporary workspace. It never
 # touches the NIST index or the local document-management store.
@@ -68,6 +71,8 @@ PAGE_DESCRIPTIONS = {
     "Document Management": "Upload, version and delete documents in the application-managed index.",
     "Ask Documents": "Ask a question and get an extractive answer grounded in retrieved, cited passages.",
     "Benchmark Lab": "Compare Dense, BM25 and Hybrid RRF retrieval on a labelled evaluation set.",
+    "Explore Reliability": "What the published NIST-only evaluations measure, how strategies compare, and "
+    "the evidence behind every number.",
     PUBLIC_PDF_PAGE: "Ask questions about your own PDFs in a temporary workspace private to your session.",
 }
 

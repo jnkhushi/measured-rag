@@ -293,7 +293,7 @@ def test_public_app_end_to_end(public):
     assert not at.exception and not at.error
     nav = at.sidebar.radio[0]
     pages = ("Dashboard", "Knowledge Base", "Document Management", "Ask Documents", "Benchmark Lab",
-             "Try with your own PDF")
+             "Explore Reliability", "Try with your own PDF")
     seen = {}
     for label in nav.options:
         nav.set_value(label).run()
@@ -313,7 +313,10 @@ def test_public_app_end_to_end(public):
             assert not at.get("file_uploader"), label
         assert not [b for b in at.button if b.label == "Run Benchmark"], label
 
-    assert len(seen) == 6
+    assert len(seen) == 7
+    # Published, hash-verified NIST-only reports; never the historical mixed-corpus report.
+    assert "nist-only-snapshot-v1" in seen["Explore Reliability"]
+    assert "starter_nist" not in seen["Explore Reliability"]
     assert "temporary" in seen["Try with your own PDF"] and "confidential" in seen["Try with your own PDF"]
     assert "read-only" in seen["Document Management"]
     assert "historical" in seen["Dashboard"].lower() and "historical" in seen["Benchmark Lab"].lower()
