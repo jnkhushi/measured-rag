@@ -346,8 +346,7 @@ def test_visitor_activity_in_public_mode_never_changes_nist_or_guards(public):
 def _open_pdf_page(testing):
     at = testing.AppTest.from_file(str(PUBLIC_ENTRY), default_timeout=120)
     at.run()
-    nav = at.sidebar.radio[0]
-    nav.set_value(next(o for o in nav.options if PDF_LABEL in o)).run()
+    at.radio(key="mr_nav").set_value(PDF_LABEL).run()
     assert not at.exception and not at.error
     return at
 
@@ -533,14 +532,15 @@ def test_full_workspace_journey_in_the_public_app(public):
     assert "locker seven" in _texts(at)
 
     # Search only the manual: a ferret question finds no ferret evidence.
-    at.multiselect(key="visitor_pdf_scope").set_value([a_id]).run()
+    b_id = next(d for d in ws.documents if d != a_id)
+    at.checkbox(key=f"visitor_pdf_sel_{b_id}").uncheck().run()
     at.chat_input[0].set_value("At what age are ferret kits weaned?").run()
     assert not at.exception
     turn = ws.chat[-1]
     assert turn.searched == ["manual.pdf"] and "eight weeks" not in turn.answer
 
     # Search both: answered with a citation and a page reference.
-    at.multiselect(key="visitor_pdf_scope").set_value(list(ws.documents)).run()
+    at.checkbox(key=f"visitor_pdf_sel_{b_id}").check().run()
     at.chat_input[0].set_value("At what age are ferret kits weaned?").run()
     turn = ws.chat[-1]
     assert "eight weeks" in turn.answer and turn.citations
@@ -554,7 +554,9 @@ def test_full_workspace_journey_in_the_public_app(public):
         assert "Insufficient evidence" in _texts(at)
 
     # Deselecting everything disables asking.
-    at.multiselect(key="visitor_pdf_scope").set_value([]).run()
+    for d in ws.documents:
+        at.checkbox(key=f"visitor_pdf_sel_{d}").uncheck()
+    at.run()
     assert at.chat_input[0].disabled and "Select at least one document" in _texts(at)
 
     # Remove one document, then reset the workspace.
@@ -575,3 +577,32 @@ def test_uploading_more_files_than_the_limit_adds_only_what_fits(public):
     assert not at.exception
     assert len(_workspace(at).documents) == 3
     assert "1 file(s) not added" in _texts(at)
+
+
+def test_sample_documents_load_and_suggested_question_is_answered_with_numbered_sources(public):
+    testing = pytest.importorskip("streamlit.testing.v1")
+    at = _open_pdf_page(testing)
+    next(b for b in at.button if b.label == "Load sample documents").click().run()
+    assert not at.exception and not at.error, [e.value for e in at.error]
+    ws = _workspace(at)
+    assert sorted(d.display_name for d in ws.documents.values()) == [
+        "checkout-outage-postmortem.pdf", "northwind-employee-handbook.pdf"]
+    next(b for b in at.button if b.label == "What caused the checkout outage?").click().run()
+    assert not at.exception and not at.error
+    turn = ws.chat[-1]
+    assert not turn.refused and turn.citations
+    shown = [str(t.value) for t in at.text]
+    answer = next(s for s in shown if "caused by a configuration change" in s)
+    assert "[1]" in answer and "chunk_id=" not in answer and "Citations:" not in answer
+
+
+def test_display_answer_numbers_citations_without_changing_sentences():
+    from app.ui.pages.pdf_playground import display_answer
+
+    raw = ("Grounded extractive answer (selected from retrieved evidence; not an LLM-generated answer):\n"
+           "- First sentence. [chunk_id=pdf-a:p1:c0]\n- Second sentence. [chunk_id=pdf-b:p2:c1]\n\n"
+           "Citations: [pdf-a:p1:c0, pdf-b:p2:c1]")
+    assert display_answer(raw, {"pdf-a:p1:c0": 1, "pdf-b:p2:c1": 2}) == (
+        "- First sentence. [1]\n- Second sentence. [2]")
+    refused = "Answer is not supported by the provided context. Retrieved chunk_ids: ['pdf-a:p1:c0']"
+    assert display_answer(refused, {}) == "Answer is not supported by the provided context."

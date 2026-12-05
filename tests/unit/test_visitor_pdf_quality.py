@@ -762,8 +762,7 @@ def test_page_labels_overview_mode_and_shows_rank1_passage(public):
     testing = pytest.importorskip("streamlit.testing.v1")
     at = testing.AppTest.from_file(str(REPO / "app/streamlit_public.py"), default_timeout=120)
     at.run()
-    nav = at.sidebar.radio[0]
-    nav.set_value(next(o for o in nav.options if "AI Workspace" in o)).run()
+    at.radio(key="mr_nav").set_value("AI Workspace").run()
     at.file_uploader[0].upload("overview.pdf", OVERVIEW_DOC, "application/pdf").run()
     assert not at.exception and not at.error
 

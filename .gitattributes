@@ -6,3 +6,4 @@ data/published/** -text
 # check them out byte-for-byte, whatever core.autocrlf says.
 /data/index/snapshots/nist-only-reliability-v1/nist-only-index.json -text
 /data/raw/nist_only_source_manifest.yaml -text
+app/assets/samples/*.pdf binary
