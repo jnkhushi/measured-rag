@@ -292,11 +292,13 @@ def test_public_app_end_to_end(public):
     at.run()
     assert not at.exception and not at.error
     nav = at.sidebar.radio[0]
-    pages = ("Dashboard", "Knowledge Base", "Document Management", "Ask Documents", "Benchmark Lab",
-             "Explore Reliability", "Try with your own PDF")
+    pages = ("Home", "AI Workspace", "Explore Reliability", "Ask the NIST corpus", "Knowledge Base",
+             "Dashboard")
+    # The local-only write tools are not offered in the public demo.
+    assert not any("Document Management" in o or "Benchmark Lab" in o for o in nav.options)
     seen = {}
     for label in nav.options:
-        nav.set_value(label).run()
+        at.sidebar.radio[0].set_value(label).run()  # a fresh handle: elements are rebuilt per run
         assert not at.exception, label
         assert not at.error, (label, [e.value for e in at.error])
         text = _all_text(at)
@@ -306,23 +308,31 @@ def test_public_app_end_to_end(public):
         assert "local_path" not in low and "local path" not in low, label
         for root in {str(REPO), REPO.as_posix(), str(Path.home())}:
             assert root.lower() not in low, (label, root)
-        if "Try with your own PDF" in label:
+        if "AI Workspace" in label:
             # The only uploader: the visitor-isolated temporary workspace.
             assert len(at.get("file_uploader")) == 1, label
         else:
             assert not at.get("file_uploader"), label
         assert not [b for b in at.button if b.label == "Run Benchmark"], label
 
-    assert len(seen) == 7
+    assert len(seen) == 6
+    assert "Measure the evidence behind them" in seen["Home"]
     # Published, hash-verified NIST-only reports; never the historical mixed-corpus report.
     assert "nist-only-snapshot-v1" in seen["Explore Reliability"]
     assert "starter_nist" not in seen["Explore Reliability"]
-    assert "temporary" in seen["Try with your own PDF"] and "confidential" in seen["Try with your own PDF"]
-    assert "read-only" in seen["Document Management"]
-    assert "historical" in seen["Dashboard"].lower() and "historical" in seen["Benchmark Lab"].lower()
+    assert "temporary" in seen["AI Workspace"] and "confidential" in seen["AI Workspace"]
+    assert "historical" in seen["Dashboard"].lower()
     assert "Local path" not in seen["Knowledge Base"]
 
-    nav.set_value(next(o for o in nav.options if "Ask" in o)).run()
+    # The home page's entry buttons navigate to the two journeys.
+    at.sidebar.radio[0].set_value(nav.options[0]).run()
+    next(b for b in at.button if b.label == "Explore Reliability").click().run()
+    assert "Explore Reliability" in at.sidebar.radio[0].value and at.radio(key="er_section")
+    at.sidebar.radio[0].set_value(nav.options[0]).run()
+    next(b for b in at.button if b.label == "Try the AI Workspace").click().run()
+    assert "AI Workspace" in at.sidebar.radio[0].value and len(at.get("file_uploader")) == 1
+
+    at.sidebar.radio[0].set_value(next(o for o in nav.options if "Ask" in o)).run()
     assert not any(getattr(r, "key", None) == "ask_source" for r in at.radio)
     at.text_area[0].input("What are the core functions of the NIST Cybersecurity Framework?")
     next(b for b in at.button if b.label == "Ask").click()

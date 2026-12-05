@@ -43,13 +43,18 @@ from measured_rag.deployment import DeploymentConfigError, DeploymentModeError  
 from measured_rag.security import redact_sensitive_text  # noqa: E402
 from measured_rag.startup import run_startup_checks  # noqa: E402
 
+HOME_PAGE = "Home"
+NAV_KEY = "mr_nav"
+
+# Local workspace: every page, including the write-capable local tools.
 PAGE_OPTIONS = {
-    "◫  Dashboard": "Dashboard",
+    "⌂  Home": HOME_PAGE,
+    "◇  Explore Reliability": "Explore Reliability",
+    "◈  Ask Documents": "Ask Documents",
     "▤  Knowledge Base": "Knowledge Base",
     "▱  Document Management": "Document Management",
-    "◈  Ask Documents": "Ask Documents",
     "▥  Benchmark Lab": "Benchmark Lab",
-    "◇  Explore Reliability": "Explore Reliability",
+    "◫  Dashboard": "Dashboard",
 }
 PAGE_RENDERERS = {
     "Dashboard": dashboard.render,
@@ -61,8 +66,18 @@ PAGE_RENDERERS = {
 }
 # Public demo only: a separate, visitor-isolated temporary workspace. It never
 # touches the NIST index or the local document-management store.
-PUBLIC_PDF_LABEL = "✦  Try with your own PDF"
-PUBLIC_PDF_PAGE = "Try with your own PDF"
+PUBLIC_PDF_LABEL = "✦  AI Workspace"
+PUBLIC_PDF_PAGE = "AI Workspace"
+# Public demo: the two journeys first, then the read-only NIST reference corpus. The
+# local-only write tools (Document Management, Benchmark Lab) are not offered.
+PUBLIC_PAGE_OPTIONS = {
+    "⌂  Home": HOME_PAGE,
+    PUBLIC_PDF_LABEL: PUBLIC_PDF_PAGE,
+    "◇  Explore Reliability": "Explore Reliability",
+    "◈  Ask the NIST corpus": "Ask Documents",
+    "▤  Knowledge Base": "Knowledge Base",
+    "◫  Dashboard": "Dashboard",
+}
 
 # One-line purpose of each page, shown under its title.
 PAGE_DESCRIPTIONS = {
@@ -73,18 +88,29 @@ PAGE_DESCRIPTIONS = {
     "Benchmark Lab": "Compare Dense, BM25 and Hybrid RRF retrieval on a labelled evaluation set.",
     "Explore Reliability": "What the published NIST-only evaluations measure, how strategies compare, and "
     "the evidence behind every number.",
-    PUBLIC_PDF_PAGE: "Ask questions about your own PDFs in a temporary workspace private to your session.",
+    PUBLIC_PDF_PAGE: "Upload your own PDFs, ask questions and inspect the cited evidence, in a temporary "
+    "workspace private to your session.",
 }
 
 
 def page_options(read_only: bool) -> dict[str, str]:
-    options = dict(PAGE_OPTIONS)
-    if read_only:
-        options[PUBLIC_PDF_LABEL] = PUBLIC_PDF_PAGE
-    return options
+    return dict(PUBLIC_PAGE_OPTIONS if read_only else PAGE_OPTIONS)
+
+
+def _go(page: str, read_only: bool) -> None:
+    """Navigate (button callback): select the sidebar entry for ``page``."""
+    label = next((k for k, v in page_options(read_only).items() if v == page), None)
+    if label is not None:
+        st.session_state[NAV_KEY] = label
 
 
 def render_page(page: str, read_only: bool) -> None:
+    if page == HOME_PAGE:
+        from app.ui.pages import home
+
+        home.render(lambda p: _go(p, read_only),
+                    workspace_page=PUBLIC_PDF_PAGE if read_only else "Ask Documents", read_only=read_only)
+        return
     if page == PUBLIC_PDF_PAGE:
         if not read_only:  # never reachable outside the public demo
             st.error("This page is available only in the public demo.")
@@ -92,6 +118,9 @@ def render_page(page: str, read_only: bool) -> None:
         from app.ui.pages import pdf_playground
 
         pdf_playground.render()
+        return
+    if read_only and page in {"Document Management", "Benchmark Lab"}:
+        st.error("This page is available only in the local workspace.")
         return
     PAGE_RENDERERS[page]()
 
@@ -101,7 +130,7 @@ def main() -> None:
         page_title=f"{APP_TITLE} — {APP_SUBTITLE}",
         page_icon="◫",
         layout="wide",
-        initial_sidebar_state="expanded",
+        initial_sidebar_state="auto",  # open on desktop, collapsed on narrow screens
     )
     inject_theme()
 
@@ -130,17 +159,20 @@ def main() -> None:
             f'<div class="mr-brand-name">{esc(APP_NAME)}</div>'
             '<div class="mr-brand-sub">Retrieval benchmarking</div></div></div>'
         )
-        html_block('<div class="mr-nav-label">Workspace</div>')
+        html_block('<div class="mr-nav-label">Navigate</div>')
         options = page_options(read_only)
+        if st.session_state.get(NAV_KEY) not in options:
+            st.session_state[NAV_KEY] = next(iter(options))
         selected_label = st.radio(
             "Navigation",
             options=list(options.keys()),
-            index=0,
+            key=NAV_KEY,
             label_visibility="collapsed",
         )
         page = options[selected_label]
 
-        html_block('<div class="mr-nav-label" style="margin-top:0.6rem;">Index</div>')
+        html_block('<div class="mr-nav-label" style="margin-top:0.6rem;">'
+                   f'{"NIST reference index" if read_only else "Index"}</div>')
         if status.get("loadable"):
             rows = [
                 ("Documents", status.get("document_count", "—")),
@@ -169,9 +201,8 @@ def main() -> None:
         if read_only:
             html_block(
                 '<div class="mr-side-note">Public read-only demo · '
-                f"{esc(corpus_label(paths))}. The NIST corpus cannot be changed; benchmarks and "
-                "reports are disabled. Your own PDFs: see “Try with your own PDF” "
-                "(temporary, private to your session).</div>"
+                f"{esc(corpus_label(paths))}. The NIST corpus cannot be changed. Your own PDFs go "
+                "in the AI Workspace: temporary and private to your session.</div>"
             )
         else:
             html_block(
@@ -179,8 +210,11 @@ def main() -> None:
                 "No substitute index is created.</div>"
             )
 
-    mode = status_pill("Public demo · read-only", "neutral") if read_only else status_pill("Local workspace", "ok")
-    page_header(page, PAGE_DESCRIPTIONS.get(page, ""), aside_html=mode)
+    if page != HOME_PAGE:
+        mode = (status_pill("Public demo · NIST corpus read-only", "neutral") if read_only
+                else status_pill("Local workspace", "ok"))
+        title = "Ask the NIST corpus" if read_only and page == "Ask Documents" else page
+        page_header(title, PAGE_DESCRIPTIONS.get(page, ""), aside_html=mode)
     render_page(page, read_only)
 
 

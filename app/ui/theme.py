@@ -530,11 +530,36 @@ div[data-testid="stText"] div {{ white-space: pre-wrap; word-break: break-word; 
 div[data-testid="stStatusWidget"], div[data-testid="stExpander"]:has(div[data-testid="stStatusWidget"]) {{ border-radius: var(--mr-radius); }}
 
 /* ---------- responsive ---------- */
+/* ---------- home ---------- */
+.mr-home-hero {{ padding: 1.6rem 0 1.3rem 0; max-width: 880px; }}
+.mr-home-eyebrow {{ color: var(--mr-lavender); font-size: 0.78rem; font-weight: 600; letter-spacing: 0.04em;
+  text-transform: uppercase; }}
+.mr-home-tagline {{ color: var(--mr-text-strong); font-size: 2.35rem !important; line-height: 1.15 !important;
+  font-weight: 680 !important; letter-spacing: -0.025em; margin: 0.55rem 0 0.7rem 0 !important; padding: 0 !important; }}
+.mr-home-lede {{ color: var(--mr-muted); font-size: 1.02rem; line-height: 1.6; max-width: 700px; margin: 0; }}
+[class*="st-key-mr-home-"] {{
+  background: var(--mr-surface); border: 1px solid var(--mr-border); border-radius: var(--mr-radius);
+  padding: 1.15rem 1.2rem 1.1rem 1.2rem; height: 100%;
+}}
+[class*="st-key-mr-home-workspace"] {{ border-color: var(--mr-accent-line); background:
+  linear-gradient(180deg, rgba(121,89,237,0.09), rgba(121,89,237,0.015) 70%), var(--mr-surface); }}
+.mr-home-title {{ color: var(--mr-text-strong); font-size: 1.25rem; font-weight: 640; margin: 0.25rem 0 0.4rem 0; }}
+.mr-home-body {{ color: var(--mr-muted); font-size: 0.9rem; line-height: 1.6; }}
+.mr-home-points {{ margin: 0.7rem 0 0.9rem 1.05rem; padding: 0; color: var(--mr-text); font-size: 0.86rem;
+  line-height: 1.75; }}
+.mr-home-how {{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; margin-top: 1.1rem; }}
+.mr-home-how div {{ border-top: 1px solid var(--mr-border); padding-top: 0.7rem; }}
+.mr-home-how b {{ display: block; color: var(--mr-text-strong); font-size: 0.86rem; font-weight: 600; }}
+.mr-home-how span {{ display: block; color: var(--mr-subtle); font-size: 0.8rem; line-height: 1.5; margin-top: 0.25rem; }}
+
 @media (max-width: 1100px) {{
+  .mr-home-how {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }}
   .mr-grid.c4 {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }}
   .block-container, [data-testid="stMainBlockContainer"] {{ padding-left: 1.4rem; padding-right: 1.4rem; }}
 }}
 @media (max-width: 760px) {{
+  .mr-home-tagline {{ font-size: 1.75rem !important; }}
+  .mr-home-how {{ grid-template-columns: 1fr; }}
   .mr-grid.c2, .mr-grid.c3, .mr-grid.c4 {{ grid-template-columns: 1fr; }}
   .mr-header {{ flex-direction: column; align-items: flex-start; }}
   .mr-header-aside {{ justify-content: flex-start; }}
