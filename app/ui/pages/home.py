@@ -1,6 +1,6 @@
 """Home: what Measured RAG is, and the two ways in (AI Workspace, Explore Reliability).
 
-All text here is static and server-written. The sample sizes come from the
+All text here is static and server-written. The figures come from the
 hash-verified published reports; if they fail verification, they are omitted.
 """
 
@@ -17,78 +17,96 @@ TAGLINE = "Don't just trust AI answers. Measure the evidence behind them."
 
 
 @st.cache_resource(show_spinner=False)
-def _evidence_summary() -> str:
+def _evidence_facts() -> list[tuple[str, str]]:
+    """(figure, label) pairs read from the published reports; empty if they fail verification."""
     try:
         pub = load_published_reports()
     except PublishedReportsError:
-        return ""
+        return []
     retrieval = pub.reports["retrieval_eval"].data.get("results") or []
     ablation = pub.reports["ablation"].data
     cases = pub.reports["reliability_postfix"].data.get("per_case") or []
-    return (f"{len({r.get('query_id') for r in retrieval})} labelled retrieval queries · "
-            f"{len({r.get('experiment_id') for r in ablation})} chunking and embedding configurations "
-            f"({len(ablation)} rows) · {len(cases)} reliability cases · NIST-only, hash-verified")
+    return [
+        ("3", "retrieval strategies compared: dense, BM25, hybrid RRF"),
+        (str(len({r.get("query_id") for r in retrieval})), "labelled retrieval queries"),
+        (f"{len(ablation):,}", f"ablation rows across {len({r.get('experiment_id') for r in ablation})} "
+                               "chunking and embedding configurations"),
+        (str(len(cases)), "answer-reliability cases, inspectable one by one"),
+    ]
 
 
-def _entry(container, *, kicker: str, title: str, body: str, points: list[str], button: str,
-           on_click: Callable[[], None], key: str, primary: bool) -> None:
-    with container, st.container(key=f"mr-home-{key}"):
+def _journey(col, *, key: str, kicker: str, title: str, body: str, steps: list[str], button: str,
+             on_click: Callable[[], None], primary: bool) -> None:
+    with col, st.container(key=f"mr-home-{key}"):
         html_block(
-            f'<div class="mr-label">{esc(kicker)}</div>'
+            f'<div class="mr-home-kicker">{esc(kicker)}</div>'
             f'<div class="mr-home-title">{esc(title)}</div>'
             f'<div class="mr-home-body">{esc(body)}</div>'
-            '<ul class="mr-home-points">' + "".join(f"<li>{esc(p)}</li>" for p in points) + "</ul>"
+            '<ol class="mr-home-steps">' + "".join(f"<li>{esc(s)}</li>" for s in steps) + "</ol>"
         )
         st.button(button, key=f"home_go_{key}", type="primary" if primary else "secondary",
                   on_click=on_click, use_container_width=True)
 
 
 def render(go: Callable[[str], None], *, workspace_page: str, read_only: bool) -> None:
-    html_block(
-        '<div class="mr-home-hero">'
-        '<div class="mr-home-eyebrow">Measured RAG · evidence-first question answering</div>'
-        f'<h1 class="mr-home-tagline">{esc(TAGLINE)}</h1>'
-        '<p class="mr-home-lede">Measured RAG answers only from passages it can cite, says so when the '
-        "evidence is insufficient, and publishes how reliably it does both.</p>"
-        "</div>"
-    )
+    with st.container(key="mr-hero"):
+        html_block(
+            '<div class="mr-home-eyebrow"><span></span>Evidence-first question answering</div>'
+            f'<h1 class="mr-home-tagline">{esc(TAGLINE)}</h1>'
+            '<p class="mr-home-lede">Measured RAG answers questions about your documents only from '
+            "passages it can cite, shows you the page each one came from, and says so plainly when the "
+            "evidence is not there. Then it publishes how reliably it does all of that.</p>"
+        )
+        a, b, _ = st.columns([1.15, 1.15, 2.2])
+        a.button("Try the AI Workspace", key="hero_go_workspace", type="primary",
+                 on_click=lambda: go(workspace_page), use_container_width=True)
+        b.button("Explore Reliability", key="hero_go_reliability",
+                 on_click=lambda: go("Explore Reliability"), use_container_width=True)
+        if read_only:
+            st.caption("No sign-up. Bring a PDF or use the built-in samples. Uploads stay in your "
+                       "browser session and are deleted when you leave.")
+
+    facts = _evidence_facts()
+    if facts:
+        html_block(
+            '<div class="mr-facts">' + "".join(
+                f'<div><b>{esc(n)}</b><span>{esc(label)}</span></div>' for n, label in facts
+            ) + "</div>"
+        )
+
+    html_block('<div class="mr-home-h2">Two ways in</div>')
     left, right = st.columns(2, gap="medium")
-    _entry(
-        left, kicker="Use it", title="AI Workspace",
-        body=("Upload your own PDFs and ask questions. Every answer quotes passages from your documents, "
-              "with page numbers and the evidence behind it." if read_only else
-              "Ask questions of the documents in your local index and inspect the cited evidence."),
-        points=["Several PDFs per session; choose which ones each question searches",
-                "Cited passages, page references and the retrieved evidence",
-                "A clear “insufficient evidence” result instead of a guess",
-                "Private to your browser session; nothing is stored permanently"] if read_only else
-               ["Extractive answers with citations", "Evidence ranked by retrieval score",
-                "Refusal when evidence is insufficient"],
-        button="Try the AI Workspace", on_click=lambda: go(workspace_page), key="workspace", primary=True,
+    _journey(
+        left, key="workspace", kicker="Use it", title="AI Workspace",
+        body=("Your PDFs, your questions. Every answer links to the passages and pages it came from."
+              if read_only else "Ask questions of your local index and inspect the cited evidence."),
+        steps=["Drop in up to three PDFs, or load the samples",
+               "Choose which documents to search",
+               "Ask in plain language",
+               "Open any source to read the exact passage and page"],
+        button="Try the AI Workspace", on_click=lambda: go(workspace_page), primary=True,
     )
-    _entry(
-        right, kicker="Check it", title="Explore Reliability",
-        body="Investigate the published evaluations: how retrieval strategies compare, how chunking and "
-             "embedding settings change results, and how the answer policy behaves case by case.",
-        points=["Change metrics, strategies and configuration filters",
-                "Every number shown with its sample size",
-                "Question-level evidence, citations and validation outcomes",
-                "Methodology and provenance for every report"],
-        button="Explore Reliability", on_click=lambda: go("Explore Reliability"), key="reliability",
-        primary=False,
+    _journey(
+        right, key="reliability", kicker="Check it", title="Explore Reliability",
+        body="The published evaluations, interactive. See where each retrieval strategy wins, how chunking "
+             "and embeddings change the numbers, and why individual answers passed or were refused.",
+        steps=["Compare dense, BM25 and hybrid retrieval by metric",
+               "Filter and compare all 972 ablation rows",
+               "Open individual questions and their evidence",
+               "Read the methodology and every caveat"],
+        button="Explore Reliability", on_click=lambda: go("Explore Reliability"), primary=False,
     )
-    summary = _evidence_summary()
-    if summary:
-        st.caption(summary)
+
     html_block(
+        '<div class="mr-home-h2">How an answer is made</div>'
         '<div class="mr-home-how">'
-        '<div><b>1 · Retrieve</b><span>Dense, BM25 and hybrid retrieval find candidate passages.</span></div>'
-        '<div><b>2 · Answer from evidence</b><span>'
-        + ("Answers are extracted from cited passages, not generated by an LLM." if read_only else
+        '<div><b>01 Retrieve</b><span>Dense, BM25 and hybrid retrieval rank candidate passages.</span></div>'
+        '<div><b>02 Answer from evidence</b><span>'
+        + ("The answer is extracted from cited passages, not generated by an LLM." if read_only else
            "Answers cite the passages they rely on, and every citation is validated.")
         + "</span></div>"
-        '<div><b>3 · Refuse when unsupported</b><span>Without sufficient evidence, no answer is '
+        '<div><b>03 Refuse when unsupported</b><span>Without sufficient evidence, no answer is '
         "claimed.</span></div>"
-        '<div><b>4 · Measure</b><span>Published, hash-verified evaluations show how often each step '
+        '<div><b>04 Measure</b><span>Hash-verified published evaluations show how often each step '
         "works.</span></div></div>"
     )

@@ -119,7 +119,7 @@ def test_startup_gate_blocks_on_failure(monkeypatch):
 def test_startup_gate_allows_success(monkeypatch):
     import app.streamlit_app as sa
 
-    monkeypatch.setattr(sa, "load_app_paths", lambda: MagicMock(index_path=Path("x")))
+    monkeypatch.setattr(sa, "load_app_paths", lambda: MagicMock(index_path=Path("x"), read_only=False))
     fake_check = MagicMock(status="PASS", message="ok")
     fake_check.name = "python_version"
     monkeypatch.setattr(sa, "run_startup_checks", lambda: [fake_check])

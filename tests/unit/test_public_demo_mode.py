@@ -291,14 +291,15 @@ def test_public_app_end_to_end(public):
     at = testing.AppTest.from_file(str(PUBLIC_ENTRY), default_timeout=120)
     at.run()
     assert not at.exception and not at.error
-    nav = at.sidebar.radio[0]
-    pages = ("Home", "AI Workspace", "Explore Reliability", "Ask the NIST corpus", "Knowledge Base",
-             "Dashboard")
+    nav = at.radio(key="mr_nav")
+    pages = ("Home", "AI Workspace", "Explore Reliability", "NIST corpus")
+    assert list(nav.options) == list(pages)
+    assert not at.sidebar.radio  # the public demo uses a top navigation bar
     # The local-only write tools are not offered in the public demo.
     assert not any("Document Management" in o or "Benchmark Lab" in o for o in nav.options)
     seen = {}
     for label in nav.options:
-        at.sidebar.radio[0].set_value(label).run()  # a fresh handle: elements are rebuilt per run
+        at.radio(key="mr_nav").set_value(label).run()  # a fresh handle: elements are rebuilt per run
         assert not at.exception, label
         assert not at.error, (label, [e.value for e in at.error])
         text = _all_text(at)
@@ -315,24 +316,24 @@ def test_public_app_end_to_end(public):
             assert not at.get("file_uploader"), label
         assert not [b for b in at.button if b.label == "Run Benchmark"], label
 
-    assert len(seen) == 6
+    assert len(seen) == 4
     assert "Measure the evidence behind them" in seen["Home"]
     # Published, hash-verified NIST-only reports; never the historical mixed-corpus report.
     assert "nist-only-snapshot-v1" in seen["Explore Reliability"]
     assert "starter_nist" not in seen["Explore Reliability"]
     assert "temporary" in seen["AI Workspace"] and "confidential" in seen["AI Workspace"]
-    assert "historical" in seen["Dashboard"].lower()
-    assert "Local path" not in seen["Knowledge Base"]
+    assert "historical" in seen["NIST corpus"].lower()  # index-health tab
+    assert "Local path" not in seen["NIST corpus"]  # documents tab
 
     # The home page's entry buttons navigate to the two journeys.
-    at.sidebar.radio[0].set_value(nav.options[0]).run()
+    at.radio(key="mr_nav").set_value(nav.options[0]).run()
     next(b for b in at.button if b.label == "Explore Reliability").click().run()
-    assert "Explore Reliability" in at.sidebar.radio[0].value and at.radio(key="er_section")
-    at.sidebar.radio[0].set_value(nav.options[0]).run()
+    assert "Explore Reliability" in at.radio(key="mr_nav").value and at.radio(key="er_section")
+    at.radio(key="mr_nav").set_value(nav.options[0]).run()
     next(b for b in at.button if b.label == "Try the AI Workspace").click().run()
-    assert "AI Workspace" in at.sidebar.radio[0].value and len(at.get("file_uploader")) == 1
+    assert "AI Workspace" in at.radio(key="mr_nav").value and len(at.get("file_uploader")) == 1
 
-    at.sidebar.radio[0].set_value(next(o for o in nav.options if "Ask" in o)).run()
+    at.radio(key="mr_nav").set_value("NIST corpus").run()
     assert not any(getattr(r, "key", None) == "ask_source" for r in at.radio)
     at.text_area[0].input("What are the core functions of the NIST Cybersecurity Framework?")
     next(b for b in at.button if b.label == "Ask").click()

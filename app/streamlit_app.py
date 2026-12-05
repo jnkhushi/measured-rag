@@ -66,17 +66,17 @@ PAGE_RENDERERS = {
 }
 # Public demo only: a separate, visitor-isolated temporary workspace. It never
 # touches the NIST index or the local document-management store.
-PUBLIC_PDF_LABEL = "✦  AI Workspace"
+PUBLIC_PDF_LABEL = "AI Workspace"
 PUBLIC_PDF_PAGE = "AI Workspace"
-# Public demo: the two journeys first, then the read-only NIST reference corpus. The
-# local-only write tools (Document Management, Benchmark Lab) are not offered.
+NIST_PAGE = "NIST corpus"
+# Public demo: a top navigation with the two journeys first, then the read-only NIST
+# reference corpus (ask, documents, index health in one page). The local-only write
+# tools (Document Management, Benchmark Lab) are not offered.
 PUBLIC_PAGE_OPTIONS = {
-    "⌂  Home": HOME_PAGE,
+    "Home": HOME_PAGE,
     PUBLIC_PDF_LABEL: PUBLIC_PDF_PAGE,
-    "◇  Explore Reliability": "Explore Reliability",
-    "◈  Ask the NIST corpus": "Ask Documents",
-    "▤  Knowledge Base": "Knowledge Base",
-    "◫  Dashboard": "Dashboard",
+    "Explore Reliability": "Explore Reliability",
+    "NIST corpus": NIST_PAGE,
 }
 
 # One-line purpose of each page, shown under its title.
@@ -119,10 +119,56 @@ def render_page(page: str, read_only: bool) -> None:
 
         pdf_playground.render()
         return
+    if page == NIST_PAGE:
+        ask, docs, health = st.tabs(["Ask the corpus", "Documents", "Index health"])
+        with ask:
+            ask_documents.render()
+        with docs:
+            knowledge_base.render()
+        with health:
+            dashboard.render()
+        return
     if read_only and page in {"Document Management", "Benchmark Lab"}:
         st.error("This page is available only in the local workspace.")
         return
     PAGE_RENDERERS[page]()
+
+
+PUBLIC_SUBTITLES = {
+    PUBLIC_PDF_PAGE: "Upload PDFs, ask questions, and inspect the exact passages behind every answer.",
+    "Explore Reliability": "The published NIST-only evaluations, interactive: strategies, 972 ablation rows, "
+    "question-level evidence and methodology.",
+    NIST_PAGE: "The read-only NIST reference corpus the published evaluations were measured on.",
+}
+
+
+def _public_shell(paths) -> None:
+    """Public demo layout: a top navigation bar instead of the local sidebar."""
+    options = page_options(True)
+    if st.session_state.get(NAV_KEY) not in options:
+        st.session_state[NAV_KEY] = next(iter(options))
+    html_block('<style>section[data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"],'
+               '[data-testid="stExpandSidebarButton"] { display: none !important; }</style>')
+    with st.container(key="mr-topbar"):
+        brand, nav = st.columns([1, 2.6], vertical_alignment="center")
+        with brand:
+            html_block('<div class="mr-brand mr-topbrand"><div class="mr-brand-mark">MR</div>'
+                       f'<div class="mr-brand-name">{esc(APP_NAME)}</div></div>')
+        with nav:
+            selected = st.radio("Navigation", list(options), key=NAV_KEY, horizontal=True,
+                                label_visibility="collapsed")
+    page = options[selected]
+    if page != HOME_PAGE:
+        html_block(
+            '<div class="mr-pagehead">'
+            f'<h1 class="mr-pagetitle">{esc(page)}</h1>'
+            f'<p class="mr-pagesub">{esc(PUBLIC_SUBTITLES.get(page, ""))}</p></div>'
+        )
+    render_page(page, True)
+    html_block(
+        '<div class="mr-footer">Public demo · the NIST corpus is read-only and hash-verified · '
+        f"{esc(corpus_label(paths))} · your uploads are temporary and private to your session.</div>"
+    )
 
 
 def main() -> None:
@@ -153,6 +199,9 @@ def main() -> None:
     status = index_status(paths.index_path)
 
     read_only = is_read_only(paths)
+    if read_only:
+        _public_shell(paths)
+        return
     with st.sidebar:
         html_block(
             '<div class="mr-brand"><div class="mr-brand-mark">MR</div><div>'
