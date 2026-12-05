@@ -1,317 +1,667 @@
-"""Theme and styling for the Measured RAG Streamlit app."""
+"""Design system for the Measured RAG Streamlit app.
+
+One place for colour tokens, typography, the global stylesheet, small HTML
+components (page header, KPI cards, chips, key-value grids, empty states) and
+the shared Altair chart theme. Pages compose these instead of styling inline.
+
+Every dynamic value placed into HTML here is escaped with ``html.escape``.
+Visitor-derived text (public PDF page) is never passed to these helpers; that
+page renders it with ``st.text``/``st.code`` only.
+"""
 
 from __future__ import annotations
 
+import html
+from collections.abc import Iterable, Sequence
 from typing import Any
 
 import altair as alt
 import streamlit as st
 
 APP_TITLE = "MEASURED RAG"
+APP_NAME = "Measured RAG"
 APP_SUBTITLE = "Retrieval Intelligence & Benchmarking Platform"
 
 PALETTE = {
-    "bg": "#090D0B",
-    "bg2": "#101713",
-    "surface": "#151E19",
-    "elevated": "#1B2821",
-    "border": "#293A30",
-    "border_strong": "#334A3D",
-    "text": "#F0F5F1",
-    "muted": "#9BAAA0",
-    "accent": "#35C98A",
-    "accent2": "#75E0B0",
-    "accent_soft": "rgba(53, 201, 138, 0.14)",
-    "success": "#35C98A",
-    "warn": "#F59E0B",
-    "danger": "#EF4444",
+    "bg": "#0B0D14",
+    "bg2": "#0E1019",
+    "surface": "#12151F",
+    "elevated": "#171B27",
+    "hover": "#1C2130",
+    "border": "#222736",
+    "border_strong": "#2E3446",
+    "text": "#E8E9F0",
+    "text_strong": "#F5F5FA",
+    "muted": "#8C91A6",
+    "subtle": "#626881",
+    "accent": "#7959ED",
+    "accent_hover": "#8B6FF1",
+    "accent2": "#B9A9F7",
+    "lavender": "#CFC5FA",
+    "accent_soft": "rgba(121, 89, 237, 0.14)",
+    "accent_line": "rgba(121, 89, 237, 0.42)",
+    "success": "#43B98E",
+    "warn": "#E3A857",
+    "danger": "#E56A72",
+    "info": "#6FA8DC",
 }
 
-STRATEGY_COLORS = ["#35C98A", "#75E0B0", "#2AAE9A"]
-LATENCY_COLORS = ["#35C98A", "#75E0B0", "#9BAAA0"]
+# Categorical series: violet, lavender, cool blue (distinct in hue and lightness).
+STRATEGY_COLORS = ["#7959ED", "#B9A9F7", "#5FA8D3"]
+LATENCY_COLORS = ["#7959ED", "#B9A9F7", "#626881"]
+
+FONT_STACK = '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+MONO_STACK = '"JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace'
 
 
-def inject_theme() -> None:
-    """Inject minimal premium dark UI system (flat surfaces, restrained accents)."""
-    st.markdown(
-        f"""
+def esc(value: Any) -> str:
+    """HTML-escape any value for use inside component markup."""
+    return html.escape("" if value is None else str(value), quote=True)
+
+
+def _css() -> str:
+    p = PALETTE
+    return f"""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
 :root {{
-  --mr-bg: {PALETTE["bg"]};
-  --mr-bg2: {PALETTE["bg2"]};
-  --mr-surface: {PALETTE["surface"]};
-  --mr-elevated: {PALETTE["elevated"]};
-  --mr-border: {PALETTE["border"]};
-  --mr-border-strong: {PALETTE["border_strong"]};
-  --mr-text: {PALETTE["text"]};
-  --mr-muted: {PALETTE["muted"]};
-  --mr-accent: {PALETTE["accent"]};
-  --mr-accent2: {PALETTE["accent2"]};
-  --mr-accent-soft: {PALETTE["accent_soft"]};
-  --mr-success: {PALETTE["success"]};
-  --mr-warn: {PALETTE["warn"]};
-  --mr-danger: {PALETTE["danger"]};
-  --mr-radius: 8px;
+  --mr-bg: {p["bg"]};
+  --mr-bg2: {p["bg2"]};
+  --mr-surface: {p["surface"]};
+  --mr-elevated: {p["elevated"]};
+  --mr-hover: {p["hover"]};
+  --mr-border: {p["border"]};
+  --mr-border-strong: {p["border_strong"]};
+  --mr-text: {p["text"]};
+  --mr-text-strong: {p["text_strong"]};
+  --mr-muted: {p["muted"]};
+  --mr-subtle: {p["subtle"]};
+  --mr-accent: {p["accent"]};
+  --mr-accent-hover: {p["accent_hover"]};
+  --mr-accent2: {p["accent2"]};
+  --mr-lavender: {p["lavender"]};
+  --mr-accent-soft: {p["accent_soft"]};
+  --mr-accent-line: {p["accent_line"]};
+  --mr-success: {p["success"]};
+  --mr-warn: {p["warn"]};
+  --mr-danger: {p["danger"]};
+  --mr-info: {p["info"]};
+  --mr-radius: 10px;
+  --mr-radius-sm: 7px;
+  --mr-shadow: 0 1px 0 rgba(255,255,255,0.02) inset, 0 8px 24px -16px rgba(0,0,0,0.6);
+  --mr-font: {FONT_STACK};
+  --mr-mono: {MONO_STACK};
 }}
-html, body, [class*="css"] {{
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  color: var(--mr-text);
+
+/* ---------- base ---------- */
+html, body, .stApp, [class*="css"], button, input, textarea, select {{
+  font-family: var(--mr-font);
 }}
 .stApp {{
-  background: var(--mr-bg);
+  background:
+    radial-gradient(1200px 420px at 70% -180px, rgba(121,89,237,0.10), transparent 70%),
+    var(--mr-bg);
   color: var(--mr-text);
 }}
-header[data-testid="stHeader"] {{
-  background: transparent;
+header[data-testid="stHeader"] {{ background: rgba(11,13,20,0.92); border-bottom: 1px solid rgba(34,39,54,0.6); }}
+[data-testid="stAppDeployButton"] {{ display: none; }}
+[data-testid="stToolbar"] {{ right: 1rem; }}
+.block-container, [data-testid="stMainBlockContainer"] {{
+  padding-top: 3.9rem;
+  padding-bottom: 3.5rem;
+  padding-left: 2.4rem;
+  padding-right: 2.4rem;
+  max-width: 1240px;
 }}
-.block-container {{
-  padding-top: 1.1rem;
-  padding-bottom: 2rem;
-  max-width: 1320px;
+p, li {{ color: var(--mr-text); line-height: 1.6; }}
+a {{ color: var(--mr-accent2); text-decoration: none; }}
+a:hover {{ color: var(--mr-lavender); text-decoration: underline; }}
+h1, h2, h3, h4 {{ color: var(--mr-text-strong); letter-spacing: -0.01em; }}
+hr {{ border-color: var(--mr-border); margin: 1rem 0; }}
+code {{
+  font-family: var(--mr-mono);
+  font-size: 0.82em;
+  color: var(--mr-lavender);
+  background: rgba(121,89,237,0.10);
+  border: 1px solid rgba(121,89,237,0.16);
+  border-radius: 5px;
+  padding: 0.08rem 0.35rem;
 }}
+[data-testid="stCaptionContainer"], .stCaption, small {{
+  color: var(--mr-muted) !important;
+  font-size: 0.8rem;
+  line-height: 1.5;
+}}
+div[data-testid="stVerticalBlock"] {{ gap: 0.85rem; }}
+
+/* ---------- sidebar ---------- */
 section[data-testid="stSidebar"] {{
   background: var(--mr-bg2);
   border-right: 1px solid var(--mr-border);
+  width: 264px !important;
+  min-width: 264px !important;
 }}
-section[data-testid="stSidebar"] > div {{
-  padding-top: 1rem;
+section[data-testid="stSidebar"] > div {{ padding-top: 0.4rem; }}
+section[data-testid="stSidebar"] [data-testid="stSidebarContent"] {{ padding: 0 0.35rem; }}
+section[data-testid="stSidebar"] div[data-testid="stVerticalBlock"] {{ gap: 0.55rem; }}
+.mr-brand {{
+  display: flex; align-items: center; gap: 0.65rem;
+  padding: 0.35rem 0.25rem 0.9rem 0.25rem;
 }}
-section[data-testid="stSidebar"] .block-container {{
-  padding-top: 0.5rem;
+.mr-brand-mark {{
+  width: 30px; height: 30px; border-radius: 8px; flex: none;
+  background: linear-gradient(140deg, #8B6FF1 0%, #6545D8 100%);
+  box-shadow: 0 0 0 1px rgba(255,255,255,0.08) inset, 0 6px 16px -6px rgba(121,89,237,0.7);
+  display: grid; place-items: center;
+  color: #fff; font-weight: 700; font-size: 0.82rem; letter-spacing: -0.02em;
 }}
-.mr-app-title {{
-  font-size: 0.92rem;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  color: #F3F4F6;
-  margin: 0;
+.mr-brand-name {{ color: var(--mr-text-strong); font-weight: 650; font-size: 0.95rem; line-height: 1.2; }}
+.mr-brand-sub {{ color: var(--mr-subtle); font-size: 0.72rem; line-height: 1.3; }}
+.mr-nav-label {{
+  color: var(--mr-subtle); font-size: 0.68rem; font-weight: 600;
+  letter-spacing: 0.09em; text-transform: uppercase;
+  padding: 0.2rem 0.5rem 0.1rem 0.5rem;
 }}
-.mr-app-sub {{
-  font-size: 0.78rem;
+/* navigation radio rendered as a list of nav items (Streamlit 1.67 radio DOM) */
+section[data-testid="stSidebar"] .stElementContainer:has(.stRadio),
+section[data-testid="stSidebar"] .stRadio, section[data-testid="stSidebar"] .stRadioGroup {{ width: 100% !important; }}
+section[data-testid="stSidebar"] .stRadioGroup {{ align-items: stretch !important; }}
+section[data-testid="stSidebar"] div[role="radiogroup"] {{ gap: 2px; width: 100%; }}
+section[data-testid="stSidebar"] div[role="radiogroup"] > div {{ width: 100%; }}
+section[data-testid="stSidebar"] label[data-testid="stRadioOption"] {{
+  display: flex; width: 100%; margin: 0;
+  padding: 0.44rem 0.6rem; border-radius: 7px;
+  border: 1px solid transparent;
   color: var(--mr-muted);
-  margin-top: 0.15rem;
-  line-height: 1.35;
+  transition: background 120ms ease, color 120ms ease;
+  cursor: pointer;
 }}
-.mr-page-header {{
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 0 0 0.85rem 0;
-  margin-bottom: 1rem;
+section[data-testid="stSidebar"] label[data-testid="stRadioOption"] > div {{ gap: 0; }}
+section[data-testid="stSidebar"] label[data-testid="stRadioOption"] > div > div:first-child {{ display: none; }}
+section[data-testid="stSidebar"] label[data-testid="stRadioOption"] p {{
+  font-size: 0.86rem; font-weight: 500; color: inherit; white-space: nowrap; margin: 0;
+}}
+section[data-testid="stSidebar"] label[data-testid="stRadioOption"]:hover {{
+  background: var(--mr-hover); color: var(--mr-text);
+}}
+section[data-testid="stSidebar"] label[data-testid="stRadioOption"][data-selected="true"] {{
+  background: var(--mr-accent-soft);
+  border-color: rgba(121,89,237,0.28);
+  color: var(--mr-text-strong);
+}}.mr-side-card {{
+  background: var(--mr-surface);
+  border: 1px solid var(--mr-border);
+  border-radius: var(--mr-radius);
+  padding: 0.75rem 0.8rem;
+}}
+.mr-side-row {{
+  display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem;
+  font-size: 0.78rem; padding: 0.16rem 0;
+}}
+.mr-side-row .k {{ color: var(--mr-subtle); }}
+.mr-side-row .v {{ color: var(--mr-text); font-variant-numeric: tabular-nums; text-align: right;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 62%; }}
+.mr-side-note {{ color: var(--mr-subtle); font-size: 0.74rem; line-height: 1.5; padding: 0 0.25rem; }}
+
+/* ---------- page header ---------- */
+.mr-header {{
+  display: flex; align-items: flex-end; justify-content: space-between; gap: 1.5rem;
+  padding-bottom: 1.15rem; margin-bottom: 0.6rem;
   border-bottom: 1px solid var(--mr-border);
 }}
-.mr-page-title {{
-  font-size: 1.15rem;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  margin: 0;
-  color: #F3F4F6;
+.mr-crumb {{
+  color: var(--mr-subtle); font-size: 0.74rem; font-weight: 500;
+  letter-spacing: 0.04em; margin-bottom: 0.4rem;
 }}
-.mr-page-kicker {{
-  font-size: 0.72rem;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--mr-muted);
-  margin-bottom: 0.2rem;
+.mr-crumb b {{ color: var(--mr-accent2); font-weight: 600; }}
+.mr-title {{
+  color: var(--mr-text-strong); font-size: 1.65rem; font-weight: 650;
+  letter-spacing: -0.022em; line-height: 1.15; margin: 0;
+}}
+.mr-desc {{ color: var(--mr-muted); font-size: 0.9rem; margin-top: 0.45rem; max-width: 760px; line-height: 1.55; }}
+.mr-header-aside {{ display: flex; gap: 0.4rem; flex-wrap: wrap; justify-content: flex-end; }}
+
+/* ---------- section titles ---------- */
+.mr-section {{
+  display: flex; align-items: baseline; justify-content: space-between; gap: 1rem;
+  margin: 1.4rem 0 0.15rem 0;
 }}
 .mr-section-title {{
-  font-size: 0.78rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--mr-muted);
-  margin: 1.1rem 0 0.55rem 0;
+  color: var(--mr-text-strong); font-size: 0.98rem; font-weight: 600; letter-spacing: -0.005em;
 }}
-.mr-surface {{
+.mr-section-hint {{ color: var(--mr-subtle); font-size: 0.78rem; }}
+
+/* ---------- cards and KPIs ---------- */
+.mr-card {{
   background: var(--mr-surface);
   border: 1px solid var(--mr-border);
   border-radius: var(--mr-radius);
-  padding: 0.85rem 1rem;
+  padding: 1rem 1.1rem;
+  box-shadow: var(--mr-shadow);
 }}
-.mr-surface-elev {{
-  background: var(--mr-elevated);
+.mr-card.accent {{ border-color: var(--mr-accent-line); background:
+  linear-gradient(180deg, rgba(121,89,237,0.08), rgba(121,89,237,0.02)), var(--mr-surface); }}
+.mr-grid {{ display: grid; gap: 0.75rem; }}
+.mr-grid.c2 {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }}
+.mr-grid.c3 {{ grid-template-columns: repeat(3, minmax(0, 1fr)); }}
+.mr-grid.c4 {{ grid-template-columns: repeat(4, minmax(0, 1fr)); }}
+.mr-kpi {{
+  background: var(--mr-surface);
   border: 1px solid var(--mr-border);
   border-radius: var(--mr-radius);
-  padding: 0.85rem 1rem;
+  padding: 0.95rem 1.05rem 0.9rem 1.05rem;
+  min-width: 0;
 }}
+.mr-kpi.accent {{ border-color: var(--mr-accent-line); }}
 .mr-kpi-label {{
-  font-size: 0.72rem;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
-  color: var(--mr-muted);
-  margin-bottom: 0.2rem;
+  color: var(--mr-muted); font-size: 0.74rem; font-weight: 500; letter-spacing: 0.01em;
+  display: flex; align-items: center; gap: 0.4rem;
 }}
 .mr-kpi-value {{
-  font-size: 1.35rem;
-  font-weight: 600;
-  color: #F9FAFB;
-  line-height: 1.15;
+  color: var(--mr-text-strong); font-size: 1.6rem; font-weight: 620; letter-spacing: -0.02em;
+  line-height: 1.2; margin-top: 0.4rem; font-variant-numeric: tabular-nums;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }}
-.mr-kpi-note {{
-  font-size: 0.78rem;
-  color: var(--mr-muted);
-  margin-top: 0.2rem;
-}}
-.mr-pill {{
-  display: inline-flex;
-  align-items: center;
-  padding: 0.16rem 0.5rem;
-  border-radius: 999px;
-  font-size: 0.72rem;
-  font-weight: 500;
-  border: 1px solid var(--mr-border);
-  color: var(--mr-text);
-}}
-.mr-pill.ok {{ background: rgba(34,197,94,0.12); border-color: rgba(34,197,94,0.22); color: #BBF7D0; }}
-.mr-pill.warn {{ background: rgba(245,158,11,0.12); border-color: rgba(245,158,11,0.22); color: #FDE68A; }}
-.mr-pill.bad {{ background: rgba(239,68,68,0.12); border-color: rgba(239,68,68,0.22); color: #FECACA; }}
-.mr-pill.neutral {{ background: var(--mr-accent-soft); border-color: rgba(53,201,138,0.28); color: #D7FBEA; }}
-.mr-muted {{ color: var(--mr-muted); }}
-.mr-divider {{ height: 1px; background: var(--mr-border); margin: 0.75rem 0; }}
+.mr-kpi-value.mono {{ font-family: var(--mr-mono); font-size: 1.02rem; font-weight: 500; letter-spacing: 0; padding-top: 0.35rem; }}
+.mr-kpi-note {{ color: var(--mr-subtle); font-size: 0.76rem; margin-top: 0.35rem; line-height: 1.45; }}
+.mr-dot {{ width: 7px; height: 7px; border-radius: 99px; display: inline-block; flex: none; }}
 
-/* Streamlit component refinements */
-div[data-testid="stMetric"] {{
+/* strategy comparison cards */
+.mr-strat-head {{ display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }}
+.mr-strat-name {{ color: var(--mr-text-strong); font-weight: 600; font-size: 0.92rem; display: flex; align-items: center; gap: 0.5rem; }}
+.mr-strat-big {{ color: var(--mr-text-strong); font-size: 1.85rem; font-weight: 620; letter-spacing: -0.02em;
+  margin-top: 0.55rem; font-variant-numeric: tabular-nums; line-height: 1.1; }}
+.mr-strat-big small {{ color: var(--mr-muted); font-size: 0.78rem; font-weight: 500; margin-left: 0.35rem; letter-spacing: 0; }}
+.mr-bars {{ margin-top: 0.8rem; display: grid; gap: 0.45rem; }}
+.mr-bar-row {{ display: grid; grid-template-columns: 76px 1fr 44px; align-items: center; gap: 0.6rem; font-size: 0.76rem; }}
+.mr-bar-row .k {{ color: var(--mr-muted); }}
+.mr-bar-row .v {{ color: var(--mr-text); text-align: right; font-variant-numeric: tabular-nums; }}
+.mr-bar-track {{ height: 6px; border-radius: 99px; background: rgba(140,145,166,0.14); overflow: hidden; }}
+.mr-bar-fill {{ height: 100%; border-radius: 99px; }}
+
+/* ---------- pills and chips ---------- */
+.mr-pill {{
+  display: inline-flex; align-items: center; gap: 0.35rem;
+  padding: 0.18rem 0.55rem; border-radius: 999px;
+  font-size: 0.72rem; font-weight: 550; line-height: 1.35;
+  border: 1px solid var(--mr-border-strong); color: var(--mr-text);
+  background: rgba(140,145,166,0.08); white-space: nowrap;
+}}
+.mr-pill::before {{ content: ""; width: 6px; height: 6px; border-radius: 99px; background: currentColor; opacity: 0.9; }}
+.mr-pill.plain::before {{ display: none; }}
+.mr-pill.ok {{ background: rgba(67,185,142,0.10); border-color: rgba(67,185,142,0.28); color: #8EDDBE; }}
+.mr-pill.warn {{ background: rgba(227,168,87,0.10); border-color: rgba(227,168,87,0.28); color: #F0C88E; }}
+.mr-pill.bad {{ background: rgba(229,106,114,0.10); border-color: rgba(229,106,114,0.30); color: #F2A2A8; }}
+.mr-pill.neutral {{ background: var(--mr-accent-soft); border-color: rgba(121,89,237,0.32); color: var(--mr-lavender); }}
+.mr-chips {{ display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }}
+.mr-chip {{
+  display: inline-flex; align-items: center; gap: 0.35rem; max-width: 100%;
+  font-family: var(--mr-mono); font-size: 0.74rem; color: var(--mr-lavender);
+  background: rgba(121,89,237,0.09); border: 1px solid rgba(121,89,237,0.22);
+  border-radius: 6px; padding: 0.16rem 0.5rem;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}}
+.mr-chip.grey {{ color: var(--mr-muted); background: rgba(140,145,166,0.07); border-color: var(--mr-border-strong); }}
+.mr-meta {{ display: flex; flex-wrap: wrap; gap: 0.3rem 1.1rem; color: var(--mr-muted); font-size: 0.8rem; }}
+.mr-meta span b {{ color: var(--mr-text); font-weight: 550; }}
+
+/* ---------- key/value ---------- */
+.mr-kv {{ display: grid; grid-template-columns: minmax(110px, 150px) 1fr; gap: 0.45rem 1rem; font-size: 0.84rem; }}
+.mr-kv .k {{ color: var(--mr-subtle); }}
+.mr-kv .v {{ color: var(--mr-text); word-break: break-word; min-width: 0; }}
+
+/* ---------- documents list (knowledge base) ---------- */
+.mr-doc {{
+  display: grid; grid-template-columns: 34px 1fr auto; gap: 0.85rem; align-items: start;
+  background: var(--mr-surface); border: 1px solid var(--mr-border); border-radius: var(--mr-radius);
+  padding: 0.85rem 1rem;
+}}
+.mr-doc + .mr-doc {{ margin-top: 0.55rem; }}
+.mr-doc-icon {{
+  width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center;
+  background: var(--mr-accent-soft); color: var(--mr-accent2); font-size: 0.7rem; font-weight: 650;
+  border: 1px solid rgba(121,89,237,0.22); letter-spacing: 0.03em;
+}}
+.mr-doc-title {{ color: var(--mr-text-strong); font-weight: 580; font-size: 0.92rem; line-height: 1.35; }}
+.mr-doc-sub {{ color: var(--mr-muted); font-size: 0.78rem; margin-top: 0.3rem; display: flex; flex-wrap: wrap; gap: 0.25rem 0.9rem; }}
+.mr-doc-note {{ color: var(--mr-subtle); font-size: 0.78rem; margin-top: 0.4rem; line-height: 1.5; }}
+.mr-doc-side {{ display: flex; flex-direction: column; align-items: flex-end; gap: 0.35rem; }}
+.mr-row-sep {{ border-top: 1px solid var(--mr-border); margin: 0.1rem 0 -0.2rem 0; }}
+.mr-num {{ color: var(--mr-text); font-variant-numeric: tabular-nums; font-size: 0.86rem; }}
+[class*="st-key-mr-"] .mr-section {{ margin-top: 0.1rem; }}
+.mr-details {{ margin-top: 0.5rem; }}
+.mr-details summary {{ color: var(--mr-muted); font-size: 0.78rem; cursor: pointer; }}
+.mr-details summary:hover {{ color: var(--mr-text); }}
+
+/* ---------- empty / callout ---------- */
+.mr-empty {{
+  border: 1px dashed var(--mr-border-strong); border-radius: var(--mr-radius);
+  padding: 1.5rem 1.25rem; text-align: center; background: rgba(18,21,31,0.55);
+}}
+.mr-empty-title {{ color: var(--mr-text-strong); font-weight: 600; font-size: 0.95rem; }}
+.mr-empty-body {{ color: var(--mr-muted); font-size: 0.84rem; margin-top: 0.35rem; line-height: 1.55; }}
+.mr-label {{
+  color: var(--mr-subtle); font-size: 0.7rem; font-weight: 600; letter-spacing: 0.08em;
+  text-transform: uppercase; margin: 0.45rem 0 0.1rem 0;
+}}
+
+/* ---------- Streamlit widgets ---------- */
+div[data-testid="stVerticalBlockBorderWrapper"]:has(> div > div[data-testid="stVerticalBlock"]) {{ border-radius: var(--mr-radius); }}
+div[data-testid="stVerticalBlockBorderWrapper"] {{
+  border-color: var(--mr-border) !important;
+}}
+.mr-answer-head {{
+  display: flex; align-items: center; justify-content: space-between; gap: 0.6rem 1.2rem; flex-wrap: wrap;
+  padding-bottom: 0.75rem; border-bottom: 1px solid var(--mr-border); margin-bottom: 0.2rem;
+}}
+[class*="st-key-mr-card"], [class*="st-key-mr-answer"], [class*="st-key-mr-panel"], [class*="st-key-mr-refused"] {{
   background: var(--mr-surface);
   border: 1px solid var(--mr-border);
   border-radius: var(--mr-radius);
-  padding: 0.55rem 0.75rem;
+  padding: 1rem 1.1rem 1.05rem 1.1rem;
+  box-shadow: var(--mr-shadow);
 }}
-div[data-testid="stMetric"] label {{
-  color: var(--mr-muted) !important;
-  font-size: 0.72rem !important;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+[class*="st-key-mr-answer"] {{
+  border-color: var(--mr-accent-line);
+  background: linear-gradient(180deg, rgba(121,89,237,0.07), rgba(121,89,237,0.015) 60%), var(--mr-surface);
 }}
-div[data-testid="stMetric"] [data-testid="stMetricValue"] {{
-  color: #F9FAFB;
-  font-size: 1.25rem;
-  font-weight: 600;
+[class*="st-key-mr-answer"] [data-testid="stMarkdownContainer"] p, [class*="st-key-mr-answer"] li {{ font-size: 0.96rem; line-height: 1.7; }}
+[class*="st-key-mr-answer"] [data-testid="stCaptionContainer"] p {{ font-size: 0.8rem; line-height: 1.5; }}
+.mr-kv code, .mr-doc code, .mr-meta code {{ color: var(--mr-lavender) !important; background: rgba(121,89,237,0.10) !important; }}
+[class*="st-key-mr-refused"] {{
+  border-color: rgba(227,168,87,0.35) !important;
+  background: linear-gradient(180deg, rgba(227,168,87,0.06), rgba(227,168,87,0.01) 60%), var(--mr-surface) !important;
 }}
-div[data-testid="stMetric"] [data-testid="stMetricDelta"] {{
-  font-size: 0.75rem;
+
+/* buttons */
+.stButton > button, .stFormSubmitButton > button, .stDownloadButton > button {{
+  border-radius: 8px; font-weight: 550; font-size: 0.85rem;
+  padding: 0.42rem 0.95rem; min-height: 2.35rem;
+  transition: background 120ms ease, border-color 120ms ease;
 }}
-.stButton > button {{
-  background: var(--mr-accent);
-  color: #fff;
-  border: 1px solid rgba(53,201,138,0.45);
-  border-radius: 6px;
-  padding: 0.38rem 0.8rem;
-  font-weight: 500;
-  font-size: 0.85rem;
-}}
-.stButton > button:hover {{
-  background: #2DB57B;
-  border-color: rgba(117,224,176,0.45);
-}}
-.stButton > button:focus {{
-  box-shadow: 0 0 0 2px rgba(53,201,138,0.22);
-}}
-.stDownloadButton > button {{
-  background: var(--mr-surface);
-  color: var(--mr-text);
+.stButton > button, .stFormSubmitButton > button, .stDownloadButton > button {{
+  background: var(--mr-elevated); color: var(--mr-text);
   border: 1px solid var(--mr-border-strong);
-  border-radius: 6px;
-  font-size: 0.82rem;
 }}
-.stDownloadButton > button:hover {{
-  background: var(--mr-elevated);
-  border-color: rgba(53,201,138,0.35);
+.stButton > button:hover, .stFormSubmitButton > button:hover, .stDownloadButton > button:hover {{
+  background: var(--mr-hover); border-color: #3A4158; color: var(--mr-text-strong);
 }}
-div[data-baseweb="select"] > div,
-.stTextInput input,
-.stNumberInput input,
-.stTextArea textarea {{
-  background-color: var(--mr-surface) !important;
+.stButton > button[kind="primary"], .stFormSubmitButton > button[kind="primaryFormSubmit"],
+.stButton > button[data-testid="stBaseButton-primary"], .stFormSubmitButton > button[data-testid="stBaseButton-primaryFormSubmit"] {{
+  background: var(--mr-accent); color: #fff; border: 1px solid rgba(255,255,255,0.10);
+  box-shadow: 0 6px 18px -10px rgba(121,89,237,0.9);
+}}
+.stButton > button[kind="primary"]:hover, .stFormSubmitButton > button[kind="primaryFormSubmit"]:hover,
+.stButton > button[data-testid="stBaseButton-primary"]:hover, .stFormSubmitButton > button[data-testid="stBaseButton-primaryFormSubmit"]:hover {{
+  background: var(--mr-accent-hover); color: #fff;
+}}
+.stButton > button:focus-visible, .stFormSubmitButton > button:focus-visible {{
+  box-shadow: 0 0 0 3px rgba(121,89,237,0.32);
+}}
+.stButton > button:disabled, .stFormSubmitButton > button:disabled {{ opacity: 0.45; }}
+
+/* inputs */
+div[data-baseweb="select"] > div, .stTextInput input, .stNumberInput input, .stTextArea textarea,
+div[data-baseweb="input"], div[data-baseweb="textarea"], div[data-baseweb="base-input"] {{
+  background-color: var(--mr-bg2) !important;
   color: var(--mr-text) !important;
-  border: 1px solid var(--mr-border-strong) !important;
-  border-radius: 6px !important;
+  border-color: var(--mr-border-strong) !important;
+  border-radius: 8px !important;
 }}
-.stTextArea textarea {{ font-size: 0.92rem; }}
-div[data-baseweb="select"] > div:focus-within,
-.stTextInput input:focus,
-.stNumberInput input:focus,
-.stTextArea textarea:focus {{
-  border-color: rgba(53,201,138,0.55) !important;
-  box-shadow: 0 0 0 1px rgba(53,201,138,0.22) !important;
+.stTextArea textarea {{ font-size: 0.95rem; line-height: 1.55; }}
+div[data-baseweb="select"] > div:focus-within, div[data-baseweb="input"]:focus-within,
+div[data-baseweb="textarea"]:focus-within {{
+  border-color: var(--mr-accent) !important;
+  box-shadow: 0 0 0 3px rgba(121,89,237,0.18) !important;
 }}
-div[data-testid="stExpander"] {{
-  background: var(--mr-surface);
-  border: 1px solid var(--mr-border);
-  border-radius: var(--mr-radius);
+.stTextInput label p, .stSelectbox label p, .stNumberInput label p, .stTextArea label p,
+.stRadio > label p, .stFileUploader label p {{
+  color: var(--mr-muted) !important; font-size: 0.78rem !important; font-weight: 500 !important;
 }}
-div[data-testid="stExpander"] details summary p {{
-  font-size: 0.88rem;
-  color: var(--mr-text);
+div[data-testid="stForm"] {{
+  border: 1px solid var(--mr-border); border-radius: var(--mr-radius);
+  background: var(--mr-surface); padding: 1rem 1.1rem;
 }}
-div[data-testid="stDataFrame"] {{
-  border: 1px solid var(--mr-border);
-  border-radius: var(--mr-radius);
-  overflow: hidden;
+
+/* main-area radios as a segmented control */
+[data-testid="stMain"] div[role="radiogroup"] {{ gap: 0.35rem; flex-wrap: wrap; }}
+[data-testid="stMain"] label[data-testid="stRadioOption"] {{
+  background: var(--mr-surface); border: 1px solid var(--mr-border-strong); border-radius: 8px;
+  padding: 0.3rem 0.8rem; margin: 0; cursor: pointer;
 }}
-div[data-testid="stAlert"] {{
-  border-radius: var(--mr-radius);
+[data-testid="stMain"] label[data-testid="stRadioOption"] > div > div:first-child {{ display: none; }}
+[data-testid="stMain"] label[data-testid="stRadioOption"] p {{ font-size: 0.82rem; color: var(--mr-muted); margin: 0; }}
+[data-testid="stMain"] label[data-testid="stRadioOption"]:hover {{ border-color: #3A4158; }}
+[data-testid="stMain"] label[data-testid="stRadioOption"][data-selected="true"] {{
+  background: var(--mr-accent-soft); border-color: rgba(121,89,237,0.45);
 }}
-.stRadio [role="radiogroup"] label {{
-  padding: 0.2rem 0;
+[data-testid="stMain"] label[data-testid="stRadioOption"][data-selected="true"] p {{ color: var(--mr-text-strong); }}
+/* tabs */
+div[data-baseweb="tab-list"] {{ gap: 0.25rem; border-bottom: 1px solid var(--mr-border); }}
+button[data-baseweb="tab"] {{
+  background: transparent; padding: 0.55rem 0.8rem; border-radius: 7px 7px 0 0; height: auto;
 }}
-hr {{ border-color: var(--mr-border); margin: 0.8rem 0; }}
-code {{ color: #CFF7E6; background: rgba(53,201,138,0.12); border-radius: 4px; padding: 0.1rem 0.3rem; }}
-.small-note {{ font-size: 0.8rem; color: var(--mr-muted); }}
-.mr-kv {{
-  display: grid;
-  grid-template-columns: 140px 1fr;
-  gap: 0.25rem 0.75rem;
-  font-size: 0.84rem;
+button[data-baseweb="tab"] p {{ font-size: 0.85rem; font-weight: 550; color: var(--mr-muted); }}
+button[data-baseweb="tab"][aria-selected="true"] p {{ color: var(--mr-text-strong); }}
+button[data-baseweb="tab"]:hover p {{ color: var(--mr-text); }}
+div[data-baseweb="tab-highlight"] {{ background-color: var(--mr-accent) !important; height: 2px; }}
+div[data-baseweb="tab-border"] {{ display: none; }}
+div[data-baseweb="tab-panel"] {{ padding-top: 0.9rem; }}
+
+/* expanders */
+div[data-testid="stExpander"] details {{
+  background: var(--mr-surface); border: 1px solid var(--mr-border) !important; border-radius: var(--mr-radius);
 }}
-.mr-kv .k {{ color: var(--mr-muted); }}
-.mr-kv .v {{ color: var(--mr-text); word-break: break-word; }}
-@media (max-width: 900px) {{
-  .block-container {{ padding-left: 1rem; padding-right: 1rem; }}
+div[data-testid="stExpander"] details summary {{ padding: 0.65rem 0.9rem; }}
+div[data-testid="stExpander"] details summary:hover {{ background: var(--mr-hover); border-radius: var(--mr-radius); }}
+div[data-testid="stExpander"] details summary p {{ font-size: 0.86rem; color: var(--mr-text); font-weight: 500; }}
+div[data-testid="stExpander"] details[open] summary {{ border-bottom: 1px solid var(--mr-border); border-radius: var(--mr-radius) var(--mr-radius) 0 0; }}
+div[data-testid="stExpanderDetails"] {{ padding: 0.85rem 1rem 1rem 1rem; }}
+
+/* metrics (kept for any remaining st.metric) */
+div[data-testid="stMetric"] {{
+  background: var(--mr-surface); border: 1px solid var(--mr-border); border-radius: var(--mr-radius);
+  padding: 0.8rem 0.95rem;
+}}
+div[data-testid="stMetric"] label p {{ color: var(--mr-muted) !important; font-size: 0.74rem !important; }}
+div[data-testid="stMetric"] [data-testid="stMetricValue"] {{ color: var(--mr-text-strong); font-size: 1.3rem; font-weight: 600; }}
+
+/* dataframes */
+div[data-testid="stDataFrame"], div[data-testid="stTable"] {{
+  border: 1px solid var(--mr-border); border-radius: var(--mr-radius); overflow: hidden;
+}}
+
+/* code blocks */
+div[data-testid="stCode"] pre, .stCode pre, pre {{
+  background: var(--mr-bg2) !important;
+  border: 1px solid var(--mr-border); border-radius: 8px;
+}}
+div[data-testid="stCode"] code, .stCode code, pre code {{
+  font-family: var(--mr-mono); font-size: 0.8rem; color: #CBD0DE; background: transparent; border: 0; padding: 0;
+}}
+div[data-testid="stCode"] .token.title, div[data-testid="stCode"] .token.important {{ color: var(--mr-accent2) !important; font-weight: 600; }}
+div[data-testid="stCode"] .token.bold {{ color: var(--mr-lavender) !important; }}
+div[data-testid="stCode"] .token.punctuation {{ color: var(--mr-subtle) !important; }}
+div[data-testid="stCode"] .token.string, div[data-testid="stCode"] .token.url {{ color: #8EDDBE !important; }}
+div[data-testid="stCode"] .token.number {{ color: #F0C88E !important; }}
+div[data-testid="stCode"] .token.keyword, div[data-testid="stCode"] .token.property {{ color: var(--mr-accent2) !important; }}
+div[data-testid="stJson"] {{ background: var(--mr-bg2); border: 1px solid var(--mr-border); border-radius: 8px; padding: 0.4rem; }}
+
+/* alerts: tinted, restrained */
+div[data-testid="stAlert"] {{ border-radius: var(--mr-radius); }}
+div[data-testid="stAlert"] > div {{ border-radius: var(--mr-radius); border: 1px solid transparent; padding: 0.7rem 0.9rem; }}
+div[data-testid^="stAlertContent"] {{ background: transparent !important; }}
+div[data-testid="stAlertContainer"]:has([data-testid="stAlertContentInfo"]) {{ background: rgba(111,168,220,0.08) !important; border: 1px solid rgba(111,168,220,0.22) !important; }}
+div[data-testid="stAlertContainer"]:has([data-testid="stAlertContentSuccess"]) {{ background: rgba(67,185,142,0.08) !important; border: 1px solid rgba(67,185,142,0.24) !important; }}
+div[data-testid="stAlertContainer"]:has([data-testid="stAlertContentWarning"]) {{ background: rgba(227,168,87,0.08) !important; border: 1px solid rgba(227,168,87,0.26) !important; }}
+div[data-testid="stAlertContainer"]:has([data-testid="stAlertContentError"]) {{ background: rgba(229,106,114,0.08) !important; border: 1px solid rgba(229,106,114,0.28) !important; }}
+div[data-testid="stAlertContentInfo"] {{ color: #C7DBEE !important; }}
+div[data-testid="stAlertContentSuccess"] {{ color: #B7E9D4 !important; }}
+div[data-testid="stAlertContentWarning"] {{ color: #F3D7AE !important; }}
+div[data-testid="stAlertContentError"] {{ color: #F6C2C6 !important; }}
+div[data-testid="stAlert"] p {{ font-size: 0.86rem; line-height: 1.55; color: inherit; }}
+
+/* file uploader */
+section[data-testid="stFileUploaderDropzone"] {{
+  background: linear-gradient(180deg, rgba(121,89,237,0.06), rgba(121,89,237,0.015)), var(--mr-bg2);
+  border: 1px dashed rgba(121,89,237,0.45); border-radius: var(--mr-radius); padding: 1.1rem 1rem;
+}}
+section[data-testid="stFileUploaderDropzone"]:hover {{ border-color: var(--mr-accent); }}
+section[data-testid="stFileUploaderDropzone"] button {{
+  background: var(--mr-accent) !important; color: #fff !important; border: 0 !important; border-radius: 8px !important;
+}}
+[data-testid="stFileUploaderDropzoneInstructions"] span, [data-testid="stFileUploaderDropzoneInstructions"] small {{ color: var(--mr-muted) !important; }}
+
+/* chat */
+div[data-testid="stChatMessage"] {{
+  background: transparent; padding: 0.35rem 0; gap: 0.75rem;
+}}
+div[data-testid="stChatMessageAvatarUser"], div[data-testid="stChatMessageAvatarAssistant"] {{
+  border-radius: 8px; background: var(--mr-elevated); border: 1px solid var(--mr-border-strong);
+}}
+div[data-testid="stChatMessageAvatarAssistant"] {{ background: var(--mr-accent-soft); border-color: rgba(121,89,237,0.35); color: var(--mr-lavender); }}
+div[data-testid="stChatInput"] {{ border-radius: 12px; }}
+div[data-testid="stChatInput"] > div {{ background: var(--mr-surface) !important; border: 1px solid var(--mr-border-strong) !important; border-radius: 12px !important; }}
+div[data-testid="stChatInput"] textarea {{ color: var(--mr-text) !important; }}
+div[data-testid="stText"], .stText {{ color: var(--mr-text); font-size: 0.88rem; line-height: 1.6; }}
+div[data-testid="stText"] div {{ white-space: pre-wrap; word-break: break-word; }}
+
+/* status widget */
+div[data-testid="stStatusWidget"], div[data-testid="stExpander"]:has(div[data-testid="stStatusWidget"]) {{ border-radius: var(--mr-radius); }}
+
+/* ---------- responsive ---------- */
+@media (max-width: 1100px) {{
+  .mr-grid.c4 {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }}
+  .block-container, [data-testid="stMainBlockContainer"] {{ padding-left: 1.4rem; padding-right: 1.4rem; }}
+}}
+@media (max-width: 760px) {{
+  .mr-grid.c2, .mr-grid.c3, .mr-grid.c4 {{ grid-template-columns: 1fr; }}
+  .mr-header {{ flex-direction: column; align-items: flex-start; }}
+  .mr-header-aside {{ justify-content: flex-start; }}
   .mr-kv {{ grid-template-columns: 1fr; }}
+  .mr-doc {{ grid-template-columns: 34px 1fr; }}
+  .mr-doc-side {{ grid-column: 2; align-items: flex-start; flex-direction: row; }}
 }}
 </style>
-""",
-        unsafe_allow_html=True,
+"""
+
+
+def inject_theme() -> None:
+    """Inject the global stylesheet (call once per run, before any content)."""
+    st.markdown(_css(), unsafe_allow_html=True)
+
+
+# ---------------------------------------------------------------------------- layout
+
+
+def html_block(markup: str) -> None:
+    """Render trusted component markup (callers escape every dynamic value)."""
+    st.markdown(markup, unsafe_allow_html=True)
+
+
+def page_header(title: str, description: str = "", *, crumb: str = APP_NAME, aside_html: str = "") -> None:
+    html_block(
+        '<div class="mr-header"><div>'
+        f'<div class="mr-crumb">{esc(crumb)} &nbsp;/&nbsp; <b>{esc(title)}</b></div>'
+        f'<div class="mr-title">{esc(title)}</div>'
+        + (f'<div class="mr-desc">{esc(description)}</div>' if description else "")
+        + "</div>"
+        + (f'<div class="mr-header-aside">{aside_html}</div>' if aside_html else "")
+        + "</div>"
     )
 
 
-def render_app_header(page_title: str | None = None) -> None:
-    if page_title:
-        st.markdown(
-            f"""
-<div class="mr-page-header">
-  <div>
-    <div class="mr-page-kicker">{APP_TITLE}</div>
-    <div class="mr-page-title">{page_title}</div>
-  </div>
-  <div class="mr-muted" style="font-size:0.8rem;">{APP_SUBTITLE}</div>
-</div>
-""",
-            unsafe_allow_html=True,
-        )
-    else:
-        st.markdown(
-            f"""
-<div class="mr-page-header">
-  <div>
-    <div class="mr-page-kicker">{APP_SUBTITLE}</div>
-    <div class="mr-page-title">{APP_TITLE}</div>
-  </div>
-</div>
-""",
-            unsafe_allow_html=True,
-        )
+def render_app_header(page_title: str | None = None, description: str = "", aside_html: str = "") -> None:
+    """Backward-compatible page header."""
+    page_header(page_title or APP_NAME, description, aside_html=aside_html)
 
 
-def section_title(text: str) -> None:
-    st.markdown(f'<div class="mr-section-title">{text}</div>', unsafe_allow_html=True)
+def section_title(text: str, hint: str = "") -> None:
+    html_block(
+        f'<div class="mr-section"><div class="mr-section-title">{esc(text)}</div>'
+        + (f'<div class="mr-section-hint">{esc(hint)}</div>' if hint else "")
+        + "</div>"
+    )
 
 
-def status_pill(label: str, tone: str = "neutral") -> str:
+def label(text: str) -> None:
+    html_block(f'<div class="mr-label">{esc(text)}</div>')
+
+
+def status_pill(text: str, tone: str = "neutral", *, dot: bool = True) -> str:
     tone = tone if tone in {"ok", "warn", "bad", "neutral"} else "neutral"
-    return f'<span class="mr-pill {tone}">{label}</span>'
+    plain = "" if dot else " plain"
+    return f'<span class="mr-pill {tone}{plain}">{esc(text)}</span>'
+
+
+def chip(text: Any, *, grey: bool = False, title: str | None = None) -> str:
+    t = f' title="{esc(title)}"' if title else ""
+    return f'<span class="mr-chip{" grey" if grey else ""}"{t}>{esc(text)}</span>'
+
+
+def chips(items: Iterable[str]) -> str:
+    return '<div class="mr-chips">' + "".join(items) + "</div>"
+
+
+def meta_line(pairs: Sequence[tuple[str, Any]]) -> str:
+    return '<div class="mr-meta">' + "".join(
+        f"<span>{esc(k)} <b>{esc(v)}</b></span>" for k, v in pairs
+    ) + "</div>"
+
+
+def kpi_card(label_text: str, value: Any, note: str = "", *, mono: bool = False, accent: bool = False,
+             color: str | None = None) -> str:
+    dot = f'<span class="mr-dot" style="background:{esc(color)}"></span>' if color else ""
+    return (
+        f'<div class="mr-kpi{" accent" if accent else ""}">'
+        f'<div class="mr-kpi-label">{dot}{esc(label_text)}</div>'
+        f'<div class="mr-kpi-value{" mono" if mono else ""}" title="{esc(value)}">{esc(value)}</div>'
+        + (f'<div class="mr-kpi-note">{esc(note)}</div>' if note else "")
+        + "</div>"
+    )
+
+
+def kpi_row(cards: Sequence[str]) -> None:
+    n = max(1, min(4, len(cards)))
+    html_block(f'<div class="mr-grid c{n}">' + "".join(cards) + "</div>")
+
+
+def kv_grid(pairs: Sequence[tuple[str, Any]], *, code_keys: Iterable[str] = ()) -> str:
+    code = set(code_keys)
+    out = []
+    for k, v in pairs:
+        val = "—" if v in (None, "") else v
+        shown = f"<code>{esc(val)}</code>" if k in code and val != "—" else esc(val)
+        out.append(f'<div class="k">{esc(k)}</div><div class="v">{shown}</div>')
+    return '<div class="mr-kv">' + "".join(out) + "</div>"
+
+
+def card(inner_html: str, *, accent: bool = False) -> str:
+    return f'<div class="mr-card{" accent" if accent else ""}">{inner_html}</div>'
+
+
+def empty_state(title: str, body: str = "") -> None:
+    html_block(
+        f'<div class="mr-empty"><div class="mr-empty-title">{esc(title)}</div>'
+        + (f'<div class="mr-empty-body">{esc(body)}</div>' if body else "")
+        + "</div>"
+    )
+
+
+def metric_bars(rows: Sequence[tuple[str, float | None]], color: str) -> str:
+    """Compact labelled 0-1 bars for a strategy card."""
+    out = []
+    for name, val in rows:
+        width = 0.0 if val is None else max(0.0, min(1.0, float(val))) * 100
+        out.append(
+            f'<div class="mr-bar-row"><div class="k">{esc(name)}</div>'
+            f'<div class="mr-bar-track"><div class="mr-bar-fill" style="width:{width:.1f}%;background:{esc(color)}"></div></div>'
+            f'<div class="v">{esc(fmt_metric(val))}</div></div>'
+        )
+    return '<div class="mr-bars">' + "".join(out) + "</div>"
+
+
+# ---------------------------------------------------------------------------- formatting
 
 
 def fmt_metric(value: Any, decimals: int = 3) -> str:
@@ -323,35 +673,146 @@ def fmt_metric(value: Any, decimals: int = 3) -> str:
         return str(value)
 
 
-def configure_altair_chart(chart: alt.Chart) -> alt.Chart:
-    """Apply consistent dark, minimal styling to Altair charts."""
-    themed = chart.properties(background="transparent").configure_view(
-        strokeOpacity=0, fill=PALETTE["surface"]
-    ).configure_axis(
-        gridColor="rgba(148,163,184,0.10)",
-        domainColor="rgba(148,163,184,0.18)",
-        tickColor="rgba(148,163,184,0.18)",
-        labelColor=PALETTE["muted"],
-        titleColor="#C9D6CE",
-        labelFontSize=11,
-        titleFontSize=11,
-        titlePadding=8,
-    ).configure_title(
-        color=PALETTE["text"],
-        fontSize=12,
-        fontWeight=600,
-        anchor="start",
-        offset=6,
-    ).configure_legend(
-        labelColor="#CBD5E1",
-        titleColor=PALETTE["muted"],
-        labelFontSize=11,
-        titleFontSize=11,
-        orient="bottom",
-        direction="horizontal",
-    ).configure_bar(
-        cornerRadiusTopLeft=3,
-        cornerRadiusTopRight=3,
-    )
-    return themed
+def fmt_ms(value: Any) -> str:
+    """Latency with precision that suits its size (0.042 ms, 3.21 ms, 128 ms)."""
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return "—"
+    if v < 1:
+        return f"{v:.3f} ms"
+    if v < 100:
+        return f"{v:.2f} ms"
+    return f"{v:,.0f} ms"
 
+
+def to_float(value: Any) -> float | None:
+    try:
+        if value in (None, "", "None"):
+            return None
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+# ---------------------------------------------------------------------------- charts
+
+
+def configure_altair_chart(chart: alt.Chart) -> alt.Chart:
+    """Apply the shared chart theme: transparent, quiet grid, Inter labels, top legend."""
+    p = PALETTE
+    return (
+        chart.properties(background="transparent", padding={"left": 4, "right": 8, "top": 8, "bottom": 4})
+        .configure(font="Inter")
+        .configure_view(strokeOpacity=0, fill="transparent")
+        .configure_axis(
+            gridColor="rgba(140,145,166,0.10)",
+            gridDash=[2, 3],
+            domain=False,
+            tickColor="rgba(140,145,166,0.18)",
+            tickSize=4,
+            labelColor=p["muted"],
+            titleColor=p["muted"],
+            labelFontSize=11,
+            titleFontSize=11,
+            titleFontWeight=500,
+            labelPadding=6,
+            titlePadding=10,
+        )
+        .configure_axisX(grid=False, domain=True, domainColor="rgba(140,145,166,0.22)")
+        .configure_title(color=p["text"], fontSize=12, fontWeight=600, anchor="start", offset=10)
+        .configure_legend(
+            labelColor=p["text"],
+            titleColor=p["muted"],
+            labelFontSize=11,
+            titleFontSize=11,
+            orient="top",
+            direction="horizontal",
+            symbolType="circle",
+            symbolSize=70,
+            columnPadding=14,
+            padding=0,
+            offset=12,
+        )
+        .configure_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4)
+    )
+
+
+def _color_scale(colors: Sequence[str], order: Sequence[str] | None) -> alt.Scale:
+    """Fixed series-to-colour mapping (Altair otherwise assigns colours alphabetically)."""
+    if order:
+        return alt.Scale(domain=list(order), range=list(colors)[: len(order)])
+    return alt.Scale(range=list(colors))
+
+
+def grouped_metric_chart(
+    data: list[dict[str, Any]],
+    *,
+    value_title: str,
+    color_field: str = "strategy",
+    x_field: str = "k",
+    colors: Sequence[str] = STRATEGY_COLORS,
+    height: int = 300,
+    domain_max: float | None = 1.0,
+    value_format: str = ".3f",
+    series_order: Sequence[str] | None = None,
+) -> alt.Chart:
+    """Grouped vertical bars with value labels; shared by Dashboard and Benchmark Lab."""
+    scale = alt.Scale(domain=[0, domain_max]) if domain_max is not None else alt.Undefined
+    base = alt.Chart(alt.Data(values=data)).encode(
+        x=alt.X(f"{x_field}:N", title=None, axis=alt.Axis(labelAngle=0, labelFontSize=12, labelColor=PALETTE["text"])),
+        xOffset=alt.XOffset(f"{color_field}:N", sort=list(series_order) if series_order else "ascending"),
+        y=alt.Y("value:Q", title=value_title, scale=scale, axis=alt.Axis(format=value_format, tickCount=5)),
+        color=alt.Color(f"{color_field}:N", title=None, sort=list(series_order) if series_order else "ascending",
+                        scale=_color_scale(colors, series_order)),
+        tooltip=[
+            alt.Tooltip(f"{color_field}:N", title="Series"),
+            alt.Tooltip(f"{x_field}:N", title="Group"),
+            alt.Tooltip("value:Q", title=value_title, format=value_format),
+        ],
+    )
+    bars = base.mark_bar(width={"band": 0.82})
+    text = base.mark_text(dy=-7, fontSize=10, color=PALETTE["muted"]).encode(
+        text=alt.Text("value:Q", format=value_format)
+    )
+    return configure_altair_chart((bars + text).properties(height=height))
+
+
+def horizontal_bar_chart(
+    data: list[dict[str, Any]],
+    *,
+    value_title: str,
+    category_field: str = "strategy",
+    color_field: str | None = None,
+    colors: Sequence[str] = STRATEGY_COLORS,
+    height: int | None = None,
+    value_format: str = ".3f",
+    series_order: Sequence[str] | None = None,
+    category_order: Sequence[str] | None = None,
+) -> alt.Chart:
+    """Horizontal bars (optionally grouped) with value labels, for latency."""
+    color_field = color_field or category_field
+    grouped = color_field != category_field
+    n_rows = len({d[category_field] for d in data}) * (len({d[color_field] for d in data}) if grouped else 1)
+    base = alt.Chart(alt.Data(values=data)).encode(
+        y=alt.Y(f"{category_field}:N", title=None, sort=list(category_order) if category_order else None,
+                axis=alt.Axis(labelFontSize=12, labelColor=PALETTE["text"], labelLimit=160)),
+        x=alt.X("value:Q", title=value_title, axis=alt.Axis(format=value_format, tickCount=5)),
+        color=alt.Color(f"{color_field}:N", title=None, scale=_color_scale(colors, series_order),
+                        sort=list(series_order) if series_order else "ascending",
+                        legend=alt.Legend() if grouped else None),
+        tooltip=[
+            alt.Tooltip(f"{category_field}:N", title="Strategy"),
+            *([alt.Tooltip(f"{color_field}:N", title="Statistic")] if grouped else []),
+            alt.Tooltip("value:Q", title=value_title, format=value_format),
+        ],
+    )
+    if grouped:
+        base = base.encode(yOffset=alt.YOffset(f"{color_field}:N", sort=list(series_order) if series_order else "ascending"))
+    bars = base.mark_bar(height={"band": 0.78}, cornerRadiusTopRight=4, cornerRadiusBottomRight=4,
+                         cornerRadiusTopLeft=0)
+    text = base.mark_text(align="left", dx=5, fontSize=10, color=PALETTE["muted"]).encode(
+        text=alt.Text("value:Q", format=value_format)
+    )
+    h = height or max(120, 30 * n_rows + 50)
+    return configure_altair_chart((bars + text).properties(height=h))

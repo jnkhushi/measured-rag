@@ -26,7 +26,10 @@ from app.ui.data import (
     prepare_app_storage,
 )
 from app.ui.theme import (
-    render_app_header,
+    chip,
+    empty_state,
+    esc,
+    html_block,
     section_title,
     status_pill,
 )
@@ -53,7 +56,7 @@ def _abbrev_id(value: str | None) -> str:
 
 
 def _render_upload(service: DocumentUploadService, storage_root: Path) -> None:
-    section_title("Upload document")
+    section_title("Upload document", ".txt · .md · .yaml · .yml · .json — up to 10 MB")
     uploaded = st.file_uploader(
         "Choose a document",
         type=["txt", "md", "yaml", "yml", "json"],
@@ -114,53 +117,58 @@ def _render_upload(service: DocumentUploadService, storage_root: Path) -> None:
 
 
 def _render_listing(accessor: DocumentStoreAccessor, service: DocumentUploadService | None) -> None:
-    section_title("Registered documents")
     # P3.2: registry records and index chunks come from one snapshot taken
     # under the shared lock, so the listing never mixes two committed states.
     try:
         snapshot = accessor.read_document_management_snapshot()
     except Exception as exc:
+        section_title("Registered documents")
         st.error(redact_sensitive_text(str(exc)) or "Unable to load registry.")
         return
 
     records = list(snapshot.records.values())
+    section_title("Registered documents", f"{len(records)} document(s)" if records else "")
     if not records:
-        st.info("No documents registered yet. Upload a document to get started.")
+        empty_state("No documents registered yet", "Upload a document to get started.")
         return
 
     # Document IDs that still have indexed chunks (for status).
     indexed_ids = {c.get("document_id") for c in snapshot.chunks if c.get("document_id")}
 
-    col_labels = ["Filename", "Document ID", "Version", "Status", "Chunks", "Content hash", "Actions"]
-    header_cols = st.columns([2.2, 2.0, 0.9, 1.1, 0.8, 2.2, 1.4])
+    widths = [2.6, 1.6, 0.8, 1.1, 0.8, 2.0, 1.2]
+    col_labels = ["Filename", "Document ID", "Version", "Status", "Chunks", "Content hash", ""]
+    header_cols = st.columns(widths, vertical_alignment="center")
     for col, label in zip(header_cols, col_labels, strict=False):
-        col.markdown(f'<div class="mr-kpi-label">{label}</div>', unsafe_allow_html=True)
+        col.markdown(f'<div class="mr-label">{esc(label)}</div>', unsafe_allow_html=True)
 
     for rec in records:
         did = rec.document_id
         short = _abbrev_id(did)
-        hcols = st.columns([2.2, 2.0, 0.9, 1.1, 0.8, 2.2, 1.4])
-        hcols[0].markdown(f"<div>{rec.filename}</div>", unsafe_allow_html=True)
-        hcols[1].code(short, language="text")
-        hcols[2].markdown(f"<div>{rec.version}</div>", unsafe_allow_html=True)
+        html_block('<div class="mr-row-sep"></div>')
+        hcols = st.columns(widths, vertical_alignment="center")
+        hcols[0].markdown(f'<div class="mr-doc-title" title="{esc(rec.filename)}">{esc(rec.filename)}</div>',
+                          unsafe_allow_html=True)
+        hcols[1].markdown(chip(short, title=did), unsafe_allow_html=True)
+        hcols[2].markdown(f'<div class="mr-num">v{esc(rec.version)}</div>', unsafe_allow_html=True)
         tone = "ok" if rec.status == "indexed" and did in indexed_ids else "warn"
         hcols[3].markdown(status_pill(rec.status, tone), unsafe_allow_html=True)
-        hcols[4].markdown(f"<div>{len(rec.chunk_ids)}</div>", unsafe_allow_html=True)
-        hcols[5].code(_fmt_hash(rec.content_hash), language="text")
+        hcols[4].markdown(f'<div class="mr-num">{len(rec.chunk_ids)}</div>', unsafe_allow_html=True)
+        hcols[5].markdown(chip(_fmt_hash(rec.content_hash), grey=True, title=rec.content_hash), unsafe_allow_html=True)
 
+        confirm_key = f"dm_confirm_delete_{did}"
         with hcols[6]:
-            confirm_key = f"dm_confirm_delete_{did}"
             if st.button("Delete", key=f"dm_delete_btn_{did}", use_container_width=True):
                 st.session_state[confirm_key] = True
                 st.session_state["dm_delete_target"] = did
 
-            if st.session_state.get(confirm_key) and st.session_state.get("dm_delete_target") == did:
+        if st.session_state.get(confirm_key) and st.session_state.get("dm_delete_target") == did:
+            with st.container(key=f"mr-panel-confirm-{did}"):
                 st.warning(
                     f"Delete **{rec.filename}**? This removes its chunks and registry record "
                     f"and cannot be undone.",
                     icon="⚠️",
                 )
-                c_yes, c_no = st.columns(2)
+                c_yes, c_no, _ = st.columns([1, 1, 3])
                 if c_yes.button("Yes, delete", key=f"dm_yes_{did}", use_container_width=True):
                     outcome = index_delete_document(service, did)
                     if outcome.valid:
@@ -201,12 +209,19 @@ def index_delete_document(service: DocumentUploadService | None, document_id: st
 
 def render() -> None:
     paths = load_app_paths()
-    render_app_header(page_title=PAGE_TITLE)
 
     if is_read_only(paths):
         # Public read-only demo: no upload control, no listing, no storage is
         # touched. The write path itself also refuses (ReadOnlyModeError).
-        section_title("Document management")
+        html_block(
+            '<div class="mr-grid c3">'
+            + "".join(
+                f'<div class="mr-kpi"><div class="mr-kpi-label">{esc(k)}</div>'
+                f'<div style="margin-top:0.55rem;">{status_pill("Disabled", "warn")}</div></div>'
+                for k in ("Upload", "Update", "Delete")
+            )
+            + "</div>"
+        )
         st.info(
             "This public demo is read-only. Uploading, updating and deleting documents "
             "are disabled, and no visitor documents are stored or shared. "
@@ -214,7 +229,6 @@ def render() -> None:
         )
         return
 
-    section_title("Document management")
     st.caption(
         "Upload, view and delete managed documents. Deletion removes indexed "
         "chunks and the registry record for the selected document ID only."
@@ -232,18 +246,17 @@ def render() -> None:
     except Exception as exc:
         err = f"Uploads and deletions are disabled: {redact_sensitive_text(str(exc))}"
 
-    col1, col2 = st.columns([1, 2])
-    with col1:
+    with st.container(key="mr-card-upload"):
         if service is not None:
             _render_upload(service, storage_root=app_paths.storage_root)
         else:
             section_title("Upload document")
             st.info("Application document storage is unavailable; nothing will be written.")
-    with col2:
-        if service is not None:
-            _render_listing(app_store_accessor(app_paths), service)
-        else:
-            st.info("Document listing unavailable.")
+    if service is not None:
+        _render_listing(app_store_accessor(app_paths), service)
+    else:
+        section_title("Registered documents")
+        st.info("Document listing unavailable.")
 
     if err:
         st.error(err)

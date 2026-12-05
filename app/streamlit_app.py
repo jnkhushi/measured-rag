@@ -29,10 +29,13 @@ from app.ui.pages import (  # noqa: E402
     knowledge_base,
 )
 from app.ui.theme import (  # noqa: E402
+    APP_NAME,
     APP_SUBTITLE,
     APP_TITLE,
+    esc,
+    html_block,
     inject_theme,
-    render_app_header,
+    page_header,
     status_pill,
 )
 from measured_rag.deployment import DeploymentConfigError, DeploymentModeError  # noqa: E402
@@ -57,6 +60,16 @@ PAGE_RENDERERS = {
 # touches the NIST index or the local document-management store.
 PUBLIC_PDF_LABEL = "✦  Try with your own PDF"
 PUBLIC_PDF_PAGE = "Try with your own PDF"
+
+# One-line purpose of each page, shown under its title.
+PAGE_DESCRIPTIONS = {
+    "Dashboard": "Index health and the latest retrieval benchmark at a glance.",
+    "Knowledge Base": "Source documents in the index, their provenance, and the chunks retrieval searches.",
+    "Document Management": "Upload, version and delete documents in the application-managed index.",
+    "Ask Documents": "Ask a question and get an extractive answer grounded in retrieved, cited passages.",
+    "Benchmark Lab": "Compare Dense, BM25 and Hybrid RRF retrieval on a labelled evaluation set.",
+    PUBLIC_PDF_PAGE: "Ask questions about your own PDFs in a temporary workspace private to your session.",
+}
 
 
 def page_options(read_only: bool) -> dict[str, str]:
@@ -105,15 +118,14 @@ def main() -> None:
         return
     status = index_status(paths.index_path)
 
+    read_only = is_read_only(paths)
     with st.sidebar:
-        st.markdown(
-            f'<div class="mr-app-title">{APP_TITLE}</div>'
-            f'<div class="mr-app-sub">{APP_SUBTITLE}</div>',
-            unsafe_allow_html=True,
+        html_block(
+            '<div class="mr-brand"><div class="mr-brand-mark">MR</div><div>'
+            f'<div class="mr-brand-name">{esc(APP_NAME)}</div>'
+            '<div class="mr-brand-sub">Retrieval benchmarking</div></div></div>'
         )
-        st.markdown('<div class="mr-divider"></div>', unsafe_allow_html=True)
-
-        read_only = is_read_only(paths)
+        html_block('<div class="mr-nav-label">Workspace</div>')
         options = page_options(read_only)
         selected_label = st.radio(
             "Navigation",
@@ -123,55 +135,47 @@ def main() -> None:
         )
         page = options[selected_label]
 
-        st.markdown('<div class="mr-divider"></div>', unsafe_allow_html=True)
-        st.markdown(
-            '<div class="mr-kpi-label" style="margin-bottom:0.35rem;">Index status</div>',
-            unsafe_allow_html=True,
-        )
+        html_block('<div class="mr-nav-label" style="margin-top:0.6rem;">Index</div>')
         if status.get("loadable"):
-            st.markdown(status_pill("Loaded", "ok"), unsafe_allow_html=True)
-            st.markdown(
-                f'<div class="mr-kpi-note" style="margin-top:0.45rem;">'
-                f"{status.get('document_count', '—')} docs · {status.get('chunk_count', '—')} chunks<br/>"
-                f"<code>{status.get('embedding_model_id') or '—'}</code> · {status.get('embedding_dimension') or '—'}d"
-                f"</div>",
-                unsafe_allow_html=True,
-            )
+            rows = [
+                ("Documents", status.get("document_count", "—")),
+                ("Chunks", status.get("chunk_count", "—")),
+                ("Embedding", status.get("embedding_model_id") or "—"),
+                ("Dimension", f"{status.get('embedding_dimension') or '—'}"),
+            ]
+            badge = status_pill("Loaded", "ok")
         else:
-            st.markdown(status_pill("Unavailable", "bad"), unsafe_allow_html=True)
-            err = public_safe_text(status.get("error")) or "Not configured"
-            st.markdown(
-                f'<div class="mr-kpi-note" style="margin-top:0.45rem;">{err}</div>',
-                unsafe_allow_html=True,
+            rows = [("Status", public_safe_text(status.get("error")) or "Not configured")]
+            badge = status_pill("Unavailable", "bad")
+        temp = status_pill("TEMP path", "warn") if status.get("is_temp_path") else ""
+        html_block(
+            '<div class="mr-side-card">'
+            f'<div style="display:flex;gap:0.35rem;flex-wrap:wrap;margin-bottom:0.45rem;">{badge}{temp}</div>'
+            + "".join(
+                f'<div class="mr-side-row"><span class="k">{esc(k)}</span>'
+                f'<span class="v" title="{esc(v)}">{esc(v)}</span></div>'
+                for k, v in rows
             )
-        if status.get("is_temp_path"):
-            st.markdown(
-                '<div style="margin-top:0.4rem;">'
-                + status_pill("TEMP path", "warn")
-                + "</div>",
-                unsafe_allow_html=True,
-            )
-
-        st.markdown('<div class="mr-divider"></div>', unsafe_allow_html=True)
+            + "</div>"
+        )
         if st.button("↻  Refresh data", use_container_width=True):
             clear_caches()
             st.rerun()
-        if is_read_only(paths):
-            st.markdown(
-                '<div class="mr-kpi-note" style="margin-top:0.5rem;">Public read-only demo · '
-                f"{corpus_label(paths)}. The NIST corpus cannot be changed; benchmarks and "
+        if read_only:
+            html_block(
+                '<div class="mr-side-note">Public read-only demo · '
+                f"{esc(corpus_label(paths))}. The NIST corpus cannot be changed; benchmarks and "
                 "reports are disabled. Your own PDFs: see “Try with your own PDF” "
-                "(temporary, private to your session).</div>",
-                unsafe_allow_html=True,
+                "(temporary, private to your session).</div>"
             )
         else:
-            st.markdown(
-                '<div class="mr-kpi-note" style="margin-top:0.5rem;">Benchmarks run only on explicit action. '
-                "No substitute index is created.</div>",
-                unsafe_allow_html=True,
+            html_block(
+                '<div class="mr-side-note">Benchmarks run only on explicit action. '
+                "No substitute index is created.</div>"
             )
 
-    render_app_header(page_title=page)
+    mode = status_pill("Public demo · read-only", "neutral") if read_only else status_pill("Local workspace", "ok")
+    page_header(page, PAGE_DESCRIPTIONS.get(page, ""), aside_html=mode)
     render_page(page, read_only)
 
 

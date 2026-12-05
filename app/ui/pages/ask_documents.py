@@ -18,7 +18,22 @@ from app.ui.data import (
     load_app_paths,
     load_store,
 )
-from app.ui.theme import fmt_metric, section_title, status_pill
+from app.ui.theme import (
+    chip,
+    chips,
+    empty_state,
+    esc,
+    fmt_metric,
+    fmt_ms,
+    html_block,
+    kpi_card,
+    kpi_row,
+    kv_grid,
+    label,
+    meta_line,
+    section_title,
+    status_pill,
+)
 from measured_rag.config.settings import get_settings
 from measured_rag.config.validation import validate_app_configuration
 from measured_rag.generation.base import (
@@ -250,9 +265,144 @@ def resolve_query_source(source: str, paths: Any) -> tuple[Any, Any, Any]:
     )
 
 
+def _index_line(status: Mapping[str, Any]) -> None:
+    html_block(
+        '<div class="mr-chips">'
+        + status_pill("Index ready", "ok")
+        + chip(status.get("configured_path"), grey=True)
+        + f'<span class="mr-meta"><span>{esc(status.get("embedding_model_id"))} '
+        f'<b>{esc(status.get("embedding_dimension"))}d</b></span>'
+        f'<span><b>{esc(status.get("chunk_count"))}</b> chunks</span></span>'
+        "</div>"
+    )
+
+
+def _render_query_form() -> tuple[str, str, int, bool, bool]:
+    with st.form("ask_form", clear_on_submit=False):
+        question = st.text_area(
+            "Question",
+            placeholder="Ask a question grounded in the indexed corpus…",
+            height=110,
+            label_visibility="collapsed",
+        )
+        t1, t2, t3, t4 = st.columns([2.2, 1.0, 0.9, 0.9], vertical_alignment="bottom")
+        with t1:
+            strategy_label = st.selectbox(
+                "Retrieval strategy",
+                list(STRATEGY_LABELS.keys()),
+                index=2,
+            )
+        with t2:
+            top_k = st.number_input("Top K", min_value=1, max_value=20, value=5, step=1)
+        with t3:
+            run = st.form_submit_button("Ask", type="primary", use_container_width=True)
+        with t4:
+            clear = st.form_submit_button("Clear", use_container_width=True)
+    return question, strategy_label, int(top_k), run, clear
+
+
+def _render_answer_card(
+    *,
+    refused_flag: bool,
+    refusal_reason: str | None,
+    answer_text: str,
+    citations: list[Any],
+    strategy_label: Any,
+    topk_actual: Any,
+    meas: Mapping[str, Any],
+) -> None:
+    meta = [
+        ("Strategy", strategy_label),
+        ("Top K", topk_actual),
+        ("Retrieved", meas.get("retrieved_count", "—")),
+    ]
+    if meas.get("end_to_end_latency_ms") is not None:
+        meta.append(("End-to-end", fmt_ms(meas.get("end_to_end_latency_ms"))))
+    with st.container(key="mr-refused-answer" if refused_flag else "mr-answer"):
+        pill = status_pill("Unsupported / refused", "bad") if refused_flag else status_pill("Grounded answer", "ok")
+        hint = "No supported answer is claimed." if refused_flag else "Answer generated from retrieved evidence."
+        html_block(
+            '<div class="mr-answer-head">'
+            f'<div class="mr-chips">{pill}<span class="mr-section-hint">{esc(hint)}</span></div>'
+            f"{meta_line(meta)}</div>"
+        )
+        if refused_flag:
+            if refusal_reason:
+                st.warning(f"Answer not supported by retrieved evidence. Reason: `{refusal_reason}`")
+            else:
+                st.warning("Answer not supported by retrieved evidence.")
+        label("Answer")
+        st.write(answer_text or "—")
+
+        label("Citations")
+        if citations:
+            html_block(chips(chip(c) for c in citations))
+            if refused_flag:
+                st.caption(
+                    "Retrieved evidence/citations are shown below for transparency; no supported answer is claimed."
+                )
+            st.caption(
+                "Displayed citations are verified/effective IDs only; valid citation IDs do not prove that the answer is supported."
+            )
+        else:
+            st.caption("No citations returned.")
+
+
+def _render_evidence_item(ev: Mapping[str, Any], citations: list[Any], *, read_only: bool) -> None:
+    cid = ev.get("chunk_id")
+    rank = ev.get("rank")
+    score = ev.get("score")
+    doc = ev.get("document_id")
+    src = ev.get("source_strategy")
+    score_str = fmt_metric(score, 4)
+    cited = " · cited" if cid in {str(c) for c in citations} else ""
+    header = f"#{rank}  ·  {cid}  ·  score {score_str}{cited}"
+    with st.expander(header, expanded=(rank == 1)):
+        meta = ev.get("metadata") or {}
+        prov = ev.get("provenance")
+        st.code(ev.get("text") or "", language="markdown", wrap_lines=True)
+        c1, c2 = st.columns(2)
+        with c1:
+            label("Retrieval")
+            html_block(
+                kv_grid(
+                    [
+                        ("Chunk ID", cid),
+                        ("Document", doc),
+                        ("Rank", rank),
+                        ("Score", score_str),
+                        ("Strategy", src),
+                    ],
+                    code_keys=("Chunk ID",),
+                )
+            )
+        with c2:
+            label("Chunk position")
+            html_block(
+                kv_grid(
+                    [
+                        ("Chunk index", meta.get("chunk_index", "—")),
+                        ("Start char", meta.get("start_char", "—")),
+                        ("End char", meta.get("end_char", "—")),
+                    ]
+                )
+            )
+        label("Provenance")
+        if read_only and isinstance(prov, Mapping):
+            # Public demo: show provenance, not storage locations.
+            prov = {k: v for k, v in prov.items() if k != "local_path"}
+            if isinstance(prov.get("metadata"), Mapping):
+                prov["metadata"] = {k: v for k, v in prov["metadata"].items() if k != "local_path"}
+        st.json(
+            prov if prov is not None else {"note": "No provenance record available in store for this document."},
+            expanded=False,
+        )
+
+
 def render() -> None:
     paths = load_app_paths()
-    if is_read_only(paths):
+    read_only = is_read_only(paths)
+    if read_only:
         source = SOURCE_EVALUATION
         st.caption(
             f"Public read-only demo · searching the {corpus_label(paths)}. "
@@ -285,39 +435,8 @@ def render() -> None:
         st.info("Question answering requires an available, compatible local index.")
         return
 
-    st.markdown(
-        f'<div class="small-note">{status_pill("Index ready", "ok")} &nbsp; '
-        f"<code>{status.get('configured_path')}</code> · {status.get('embedding_model_id')} "
-        f"({status.get('embedding_dimension')}d) · {status.get('chunk_count')} chunks</div>",
-        unsafe_allow_html=True,
-    )
-
-    section_title("Query")
-    with st.form("ask_form", clear_on_submit=False):
-        question = st.text_area(
-            "Question",
-            placeholder="Ask a question grounded in the indexed corpus…",
-            height=120,
-            label_visibility="collapsed",
-        )
-        t1, t2, t3, t4 = st.columns([2.2, 1.2, 0.8, 0.8])
-        with t1:
-            st.markdown('<div class="small-note">Retrieval strategy</div>', unsafe_allow_html=True)
-            strategy_label = st.selectbox(
-                "Retrieval strategy",
-                list(STRATEGY_LABELS.keys()),
-                index=2,
-                label_visibility="collapsed",
-            )
-        with t2:
-            st.markdown('<div class="small-note">Top K</div>', unsafe_allow_html=True)
-            top_k = st.number_input("Top K", min_value=1, max_value=20, value=5, step=1, label_visibility="collapsed")
-        with t3:
-            st.markdown('<div class="small-note">&nbsp;</div>', unsafe_allow_html=True)
-            run = st.form_submit_button("Ask", type="primary", use_container_width=True)
-        with t4:
-            st.markdown('<div class="small-note">&nbsp;</div>', unsafe_allow_html=True)
-            clear = st.form_submit_button("Clear", use_container_width=True)
+    _index_line(status)
+    question, strategy_label, top_k, run, clear = _render_query_form()
 
     if clear:
         _clear_answer()
@@ -383,9 +502,10 @@ def render() -> None:
 
     payload = st.session_state.get("ask_result")
     if not payload:
-        st.info(
+        empty_state(
+            "Ask a question to see a grounded answer",
             "Submit a question to retrieve evidence and generate a grounded answer. "
-            "Responses are based only on retrieved context; unsupported questions are refused."
+            "Responses are based only on retrieved context; unsupported questions are refused.",
         )
         return
 
@@ -407,112 +527,49 @@ def render() -> None:
     topk_actual = meas.get("top_k", "")
     strategy_label = payload_map.get("strategy_label") or payload_map.get("strategy") or "—"
 
-    # Response
-    section_title("Response")
-    st.markdown(
-        f'<div class="small-note">Strategy: <b>{strategy_label}</b> · Top K: <b>{topk_actual}</b>'
-        f' · Retrieved: <b>{meas.get("retrieved_count", "—")}</b></div>',
-        unsafe_allow_html=True,
+    asked = payload_map.get("question")
+    section_title("Response", f"Q: {asked}" if asked else "")
+    _render_answer_card(
+        refused_flag=refused_flag,
+        refusal_reason=refusal_reason,
+        answer_text=answer_text,
+        citations=citations,
+        strategy_label=strategy_label,
+        topk_actual=topk_actual,
+        meas=meas,
     )
-    if refused_flag:
-        st.markdown(
-            f'<div style="margin:0.4rem 0;">{status_pill("Unsupported / refused", "bad")}</div>',
-            unsafe_allow_html=True,
-        )
-        if refusal_reason:
-            st.warning(f"Answer not supported by retrieved evidence. Reason: `{refusal_reason}`")
-        else:
-            st.warning("Answer not supported by retrieved evidence.")
-        if citations:
-            st.caption(
-                "Retrieved evidence/citations are shown below for transparency; no supported answer is claimed."
-            )
-    else:
-        st.markdown(
-            f'<div style="margin:0.4rem 0;">{status_pill("Grounded answer", "ok")}</div>',
-            unsafe_allow_html=True,
-        )
-        st.success("Answer generated from retrieved evidence.")
 
-    st.markdown('<div class="mr-surface" style="margin-top:0.4rem;">', unsafe_allow_html=True)
-    st.markdown('<div class="mr-kpi-label" style="margin-bottom:0.35rem;">Answer</div>', unsafe_allow_html=True)
-    st.write(answer_text or "—")
-    st.markdown("</div>", unsafe_allow_html=True)
-
-    # Citations
-    st.markdown('<div style="margin-top:0.75rem;"></div>', unsafe_allow_html=True)
-    st.markdown('<div class="mr-kpi-label" style="margin-bottom:0.25rem;">Citations</div>', unsafe_allow_html=True)
-    if citations:
-        st.code(", ".join(str(c) for c in citations))
-        st.caption("Displayed citations are verified/effective IDs only; valid citation IDs do not prove that the answer is supported.")
-    else:
-        st.caption("No citations returned.")
-
-    diagnostics = format_reliability_diagnostics(answer_meta)
-    if diagnostics:
-        with st.expander("Reliability diagnostics (heuristic)", expanded=False):
-            st.caption(_RELIABILITY_NOTE)
-            for label, detail in diagnostics:
-                st.markdown(f"**{label}**  \n{detail}")
-
-    # Evidence
     evidence = result.get("evidence") or []
-    section_title(f"Retrieved evidence ({len(evidence)})")
-    if not evidence:
-        st.info("No evidence retrieved.")
-    for ev in evidence:
-        cid = ev.get("chunk_id")
-        rank = ev.get("rank")
-        score = ev.get("score")
-        doc = ev.get("document_id")
-        src = ev.get("source_strategy")
-        score_str = fmt_metric(score, 4)
-        header = f"#{rank}  ·  {cid}  ·  score {score_str}  ·  {src}  ·  doc {doc}"
-        with st.expander(header, expanded=(rank == 1)):
-            meta = ev.get("metadata") or {}
-            prov = ev.get("provenance")
-            c1, c2 = st.columns(2)
-            with c1:
-                st.markdown('<div class="mr-kpi-label" style="margin-bottom:0.25rem;">Retrieval</div>', unsafe_allow_html=True)
-                st.markdown(
-                    '<div class="mr-kv">'
-                    + f'<div class="k">Chunk ID</div><div class="v"><code>{cid}</code></div>'
-                    + f'<div class="k">Document</div><div class="v">{doc or "—"}</div>'
-                    + f'<div class="k">Rank</div><div class="v">{rank}</div>'
-                    + f'<div class="k">Score</div><div class="v">{score_str}</div>'
-                    + f'<div class="k">Strategy</div><div class="v">{src or "—"}</div>'
-                    + "</div>",
-                    unsafe_allow_html=True,
-                )
-            with c2:
-                st.markdown('<div class="mr-kpi-label" style="margin-bottom:0.25rem;">Chunk position</div>', unsafe_allow_html=True)
-                st.markdown(
-                    '<div class="mr-kv">'
-                    + f'<div class="k">Chunk index</div><div class="v">{meta.get("chunk_index", "—")}</div>'
-                    + f'<div class="k">Start char</div><div class="v">{meta.get("start_char", "—")}</div>'
-                    + f'<div class="k">End char</div><div class="v">{meta.get("end_char", "—")}</div>'
-                    + "</div>",
-                    unsafe_allow_html=True,
-                )
-            st.markdown('<div class="mr-kpi-label" style="margin:0.5rem 0 0.2rem 0;">Provenance</div>', unsafe_allow_html=True)
-            if is_read_only(paths) and isinstance(prov, Mapping):
-                # Public demo: show provenance, not storage locations.
-                prov = {k: v for k, v in prov.items() if k != "local_path"}
-                if isinstance(prov.get("metadata"), Mapping):
-                    prov["metadata"] = {k: v for k, v in prov["metadata"].items() if k != "local_path"}
-            st.json(prov if prov is not None else {"note": "No provenance record available in store for this document."})
-            st.markdown('<div class="mr-kpi-label" style="margin:0.35rem 0 0.2rem 0;">Chunk text</div>', unsafe_allow_html=True)
-            st.code(ev.get("text") or "", language="markdown")
-
-    # Measurements
+    diagnostics = format_reliability_diagnostics(answer_meta)
+    section_title("Evidence", "Passages retrieval returned for this question, in rank order")
+    tab_names = [f"Source passages ({len(evidence)})", "Reliability diagnostics (heuristic)"]
     if meas:
-        section_title("Technical details")
-        with st.expander("Retrieval & run measurements", expanded=False):
-            m1, m2, m3 = st.columns(3)
-            m1.metric("Retrieval latency", f"{fmt_metric(meas.get('retrieval_latency_ms'))} ms")
-            m2.metric("End-to-end latency", f"{fmt_metric(meas.get('end_to_end_latency_ms'))} ms")
-            m3.metric("Retrieved", meas.get("retrieved_count", "—"))
-            st.json(meas)
+        tab_names.append("Run details")
+    tabs = st.tabs(tab_names)
+
+    with tabs[0]:
+        if not evidence:
+            st.info("No evidence retrieved.")
+        for ev in evidence:
+            _render_evidence_item(ev, citations, read_only=read_only)
+
+    with tabs[1]:
+        st.caption(_RELIABILITY_NOTE)
+        if diagnostics:
+            html_block(kv_grid(diagnostics))
+        else:
+            st.caption("No reliability diagnostics were returned for this answer.")
+
+    if meas:
+        with tabs[2]:
+            kpi_row(
+                [
+                    kpi_card("Retrieval latency", fmt_ms(meas.get("retrieval_latency_ms"))),
+                    kpi_card("End-to-end latency", fmt_ms(meas.get("end_to_end_latency_ms"))),
+                    kpi_card("Retrieved", meas.get("retrieved_count", "—")),
+                ]
+            )
+            label("Retrieval & run measurements")
+            st.json(meas, expanded=False)
 
     st.caption("Citations and answers are derived from retrieved evidence only; this UI does not invent citations or answers.")
-

@@ -12,3 +12,21 @@ gatherUsageStats = false
 # uploads that were accepted before are still accepted. The public demo's own
 # per-file limit for visitor PDFs is stricter (5 MB, enforced in the app).
 maxUploadSize = 10
+
+[theme]
+# Visual theme only (no effect on data, retrieval or the public demo's
+# configuration). Matches the design tokens in app/ui/theme.py.
+base = "dark"
+primaryColor = "#7959ED"
+backgroundColor = "#0B0D14"
+secondaryBackgroundColor = "#12151F"
+textColor = "#E8E9F0"
+borderColor = "#222736"
+dataframeBorderColor = "#222736"
+dataframeHeaderBackgroundColor = "#171B27"
+linkColor = "#B9A9F7"
+codeBackgroundColor = "#0E1019"
+baseRadius = "0.6rem"
+buttonRadius = "0.5rem"
+showWidgetBorder = true
+chartCategoricalColors = ["#7959ED", "#B9A9F7", "#5FA8D3", "#43B98E", "#E3A857", "#E56A72"]
