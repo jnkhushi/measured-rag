@@ -1,0 +1,80 @@
+{
+  "published_schema": "measured_rag.published_provenance.v1",
+  "sanitizer_version": "1",
+  "approved_source_id": "nist-csf-2.0-overview",
+  "pinned_index": {
+    "path": "data/index/snapshots/nist-only-reliability-v1/nist-only-index.json",
+    "sha256": "7193667ddf43419baf9ab8f8c1c851194c797eb6c1b1918cb8211263d04eec78"
+  },
+  "reports": {
+    "retrieval_eval_nist_v1.json": {
+      "kind": "retrieval_eval",
+      "original_path": "data/eval/runs/retrieval_eval_nist_v1.json",
+      "original_sha256": "97c42e929c8e0fc4fd2d65fa29c51ae600abf68c3531b14f9694cff6e5a15c2e",
+      "recorded_snapshot_id": "nist-only-snapshot-v1",
+      "chunk_ids_missing_from_pinned_index": [],
+      "statement": "The report records snapshot ID nist-only-snapshot-v1 but no index hash. The local, unpublished snapshot metadata beside the pinned index carries the same snapshot ID and records the pinned index's SHA-256; that link is by ID, not by a hash recorded in the report. Every chunk ID the report references exists in the pinned index."
+    },
+    "ablation_results.json": {
+      "kind": "ablation",
+      "original_path": "data/eval/runs/ablation/ablation_results.json",
+      "original_sha256": "508722bd62823b848f7e32a16c3169c5e35f802e64c96b0c1a8dcc48e6fb8217",
+      "rows": 972,
+      "configurations": 54,
+      "indexes": {
+        "experiment_ids": 54,
+        "local_ablation_index_files_found": 54,
+        "index_files_whose_only_source_matches_pinned_source_sha256": 54,
+        "statement": "Run on 54 separate ablation indexes, not on the deployed index. 54 of the 54 local ablation index files found record nist-csf-2.0-overview as their only source, with the same source content SHA-256 as the pinned index. The ablation index files are not published; their chunk IDs do not refer to chunks of the deployed index."
+      }
+    },
+    "reliability_20261127T190320Z.json": {
+      "kind": "reliability",
+      "original_path": "data/eval/runs/20261127T190320Z_reliability.json",
+      "original_sha256": "059a7e8986818fecf27319b97939f08650c38bdd2fc9a958572dc0b6f25b5956",
+      "execution_mode": "retrieved_snapshot",
+      "evaluates": "answer, citation and refusal behaviour on fixed dataset excerpts; not retrieval",
+      "evidence_origin": "fixed excerpts stored in the evaluation dataset (retrieved_snapshot mode); not retrieved from the pinned index",
+      "recorded_index_path": "data/index/measured-rag-index.json",
+      "recorded_index_file_verified": false,
+      "recorded_index_note": "The run records this index path but no index hash; the file is not in the repository and was not compared with the pinned index.",
+      "excerpt_traceability": {
+        "counts": {
+          "excerpts": 14,
+          "every_sentence_found_in_pinned_source": 14,
+          "verbatim_substring_of_cited_chunk": 3,
+          "substring_of_cited_chunk_after_markup_normalization": 5,
+          "contiguous_in_pinned_source_but_not_within_cited_chunk": 0,
+          "combines_sentences_from_non_contiguous_source_locations": 6,
+          "not_traceable_to_pinned_source": 0,
+          "cited_chunk_id_not_in_pinned_index": 0
+        },
+        "statement": "14 of 14 excerpts have sentence-level traceability to the NIST source text stored in the pinned index (every sentence occurs in that text, ignoring markdown markup and whitespace). 3 are verbatim substrings of their cited chunk; 5 match their cited chunk only after markup is ignored; 6 combine sentences from non-contiguous locations in the source, so they are not verbatim source passages. The excerpts are fixed dataset text: none was retrieved from the pinned index in these runs."
+      }
+    },
+    "reliability_20261128T090638Z_postfix.json": {
+      "kind": "reliability",
+      "original_path": "data/eval/runs/postfix/20261128T090638Z_reliability.json",
+      "original_sha256": "fc04f95d72bbc6e0518838b2599a4c31d4e8773253ca5c21e43546936df45769",
+      "execution_mode": "retrieved_snapshot",
+      "evaluates": "answer, citation and refusal behaviour on fixed dataset excerpts; not retrieval",
+      "evidence_origin": "fixed excerpts stored in the evaluation dataset (retrieved_snapshot mode); not retrieved from the pinned index",
+      "recorded_index_path": "data/index/measured-rag-index.json",
+      "recorded_index_file_verified": false,
+      "recorded_index_note": "The run records this index path but no index hash; the file is not in the repository and was not compared with the pinned index.",
+      "excerpt_traceability": {
+        "counts": {
+          "excerpts": 14,
+          "every_sentence_found_in_pinned_source": 14,
+          "verbatim_substring_of_cited_chunk": 3,
+          "substring_of_cited_chunk_after_markup_normalization": 5,
+          "contiguous_in_pinned_source_but_not_within_cited_chunk": 0,
+          "combines_sentences_from_non_contiguous_source_locations": 6,
+          "not_traceable_to_pinned_source": 0,
+          "cited_chunk_id_not_in_pinned_index": 0
+        },
+        "statement": "14 of 14 excerpts have sentence-level traceability to the NIST source text stored in the pinned index (every sentence occurs in that text, ignoring markdown markup and whitespace). 3 are verbatim substrings of their cited chunk; 5 match their cited chunk only after markup is ignored; 6 combine sentences from non-contiguous locations in the source, so they are not verbatim source passages. The excerpts are fixed dataset text: none was retrieved from the pinned index in these runs."
+      }
+    }
+  }
+}

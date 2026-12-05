@@ -1,0 +1,65 @@
+# Published NIST-only evaluation reports for the public demo (read-only).
+#
+# The files are sanitized copies made by scripts/publish_reports.py from the
+# local reports under data/eval/runs/ (which stay gitignored and unmodified).
+# Measured values are copied unchanged; only local paths and machine details
+# were removed. measured_rag.published_reports verifies every pin below and
+# fails closed on any mismatch. To republish: run the script, then update the
+# sha256 values here. provenance.json records what was and was not verified.
+published_schema: measured_rag.published_report.v1
+approved_source_ids:
+  - nist-csf-2.0-overview
+provenance:
+  path: data/published/nist-only/provenance.json
+  sha256: e7c03a8af43e213eccd31c75bcfcda01334ed5e9beda9b682399ec8419b92f9d
+reports:
+  - id: retrieval_eval
+    kind: retrieval_eval
+    label: Retrieval strategy evaluation (NIST-only snapshot)
+    path: data/published/nist-only/retrieval_eval_nist_v1.json
+    sha256: d4f8af64334ffabc99392d21c47c80feba4e4e347a22aa8d24e59b924df041d9
+    expected_id: nist-only-snapshot-v1
+    note: >-
+      6 labelled queries x 3 strategies (Dense, BM25, Hybrid), top-5. The report records
+      snapshot ID nist-only-snapshot-v1, the ID of the deployed index's snapshot, but no
+      index hash; every chunk ID it references exists in the deployed index. Small sample:
+      differences between strategies are not statistically established.
+  - id: ablation
+    kind: ablation
+    label: Chunking and embedding ablation
+    path: data/published/nist-only/ablation_results.json
+    sha256: b11e7b9e3f82f9b0e29ec2f636ff4397d339070dc6c942a484d9b4377bb6f4fc
+    note: >-
+      54 configurations (chunk size, overlap, chunker, embedding dimension) x the same
+      6 queries x 3 strategies, run on separate ablation indexes built from the same NIST
+      source (each records the same source content hash as the deployed index), not on the
+      deployed index. The ablation indexes are not published, and their chunk IDs do not
+      refer to chunks of the deployed index.
+  - id: reliability_initial
+    kind: reliability
+    label: Reliability evaluation, initial run (2026-11-27)
+    path: data/published/nist-only/reliability_20261127T190320Z.json
+    sha256: 2fff2db86dbd082a515206430a562268a5fa0c4d213df713224f25fc10500a5b
+    expected_id: nist-only-reliability-v1
+    note: >-
+      15 cases. Evaluates answer, citation and refusal behaviour, not retrieval: the
+      evidence is a set of fixed excerpts stored in the evaluation dataset
+      (retrieved_snapshot mode), not passages retrieved from the deployed index. All 14
+      excerpts have sentence-level traceability to the NIST source text in the deployed
+      index; 6 of them combine sentences from non-contiguous locations, so they are not
+      verbatim source passages. The run's recorded index file is not in the repository and
+      was not verified. In this run three controlled citation cases (duplicate, invalid and
+      valid) recorded no claimed citations: M8 and M9 each excluded one case, and the
+      sub-metrics M8b and M9c had no applicable cases.
+  - id: reliability_postfix
+    kind: reliability
+    label: Reliability evaluation, re-run (2026-11-28)
+    path: data/published/nist-only/reliability_20261128T090638Z_postfix.json
+    sha256: 0b1b6264663348f1fa4c59f7d1ee6db829311433b52270b6ae9f9b1cdf1c5e76
+    expected_id: nist-only-reliability-v1
+    note: >-
+      Same 15 cases, settings and fixed dataset excerpts as the initial run, so it also
+      evaluates answer, citation and refusal behaviour, not retrieval. In this re-run the
+      controlled citation cases record their claimed citations. M1, M2a, M2b, M3, M4, M5,
+      M10a, M11 and M12 are identical to the initial run; M8 and M9 differ (no exclusions;
+      M8b and M9c each have 1 applicable case). Latencies differ between runs.

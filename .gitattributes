@@ -1,0 +1,3 @@
+# Published report files are pinned by SHA-256 (configs/deploy/public_reports.yaml):
+# never convert their line endings on checkout.
+data/published/** -text
