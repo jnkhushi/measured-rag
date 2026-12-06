@@ -582,7 +582,8 @@ class VisitorWorkspace:
                 result = run_local_query(q, strategy="hybrid_rrf", store=store, top_k=limits.top_k)
                 if store is not self.index:
                     store.close()
-                turn = _build_turn(q, result, names)
+                corpus = [str(getattr(c, "text", "") or "") for d in selected for c in self._indexed[d][0]]
+                turn = _build_turn(q, result, names, corpus)
             turn.searched = [names[d] for d in selected]
             self.chat.append(turn)
             del self.chat[: max(0, len(self.chat) - limits.max_chat_turns)]
@@ -598,17 +599,16 @@ MIN_QUESTION_COVERAGE = 0.5
 
 
 def question_coverage(question: str, text: str) -> tuple[int, int]:
-    """(key question terms found in ``text``, key question terms)."""
-    from measured_rag.generation.validation import _meaningful_terms, _term_overlap
+    """(key question terms found in ``text``, key question terms); filler ignored, synonyms mapped."""
+    from measured_rag.visitor_answer import coverage
 
-    terms = _meaningful_terms(question)
-    if not terms:
-        return 0, 0
-    found, _matched = _term_overlap(terms, text)
-    return found, len(terms)
+    return coverage(question, text)
 
 
-def _build_turn(question: str, result: dict[str, Any], names: dict[str, str]) -> ChatTurn:
+def _build_turn(question: str, result: dict[str, Any], names: dict[str, str],
+                corpus: list[str] | None = None) -> ChatTurn:
+    from measured_rag.visitor_answer import refine_answer
+
     meta = {}
     artifact = result.get("artifact")
     if artifact is not None and isinstance(getattr(artifact, "answer_metadata", None), dict):
@@ -634,12 +634,18 @@ def _build_turn(question: str, result: dict[str, Any], names: dict[str, str]) ->
     # removed from the displayed answer; citations and evidence are unchanged.
     answer = strip_answer_headings(str(result.get("answer") or ""), {e["chunk_id"]: e["text"] for e in evidence})
     if not refused:
-        cited_text = " ".join(e["text"] for e in evidence if e["chunk_id"] in set(citations))
+        texts = {e["chunk_id"]: e["text"] for e in evidence}
+        answer, kept = refine_answer(question, answer, texts, corpus or list(texts.values()))
+        if kept is not None:
+            citations = kept
+        cited_text = " ".join(texts.get(c, "") for c in citations)
         covered, total = question_coverage(question, cited_text)
-        if total and covered / total < MIN_QUESTION_COVERAGE:
+        if kept == [] or (total and covered / total < MIN_QUESTION_COVERAGE):
+            _LOGGER.info("visitor answer refused: %s of %s key terms covered, %s sentences kept",
+                     covered, total, len(kept or []))
             refused, reason, citations = True, "insufficient_relevant_evidence", []
-            answer = (f"Answer is not supported by the provided context: the cited passages match only "
-                      f"{covered} of the question's {total} key terms.")
+            answer = ("Answer is not supported by the provided context: the passages found do not "
+                      f"cover the question (they match {covered} of its {total} key terms).")
     return ChatTurn(
         question=question,
         answer=answer,

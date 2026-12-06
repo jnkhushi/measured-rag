@@ -642,3 +642,73 @@ def test_question_coverage_counts_key_terms():
     assert question_coverage("What is the capital of France?", "Paris is lovely.") == (0, 2)
     assert question_coverage("Where are spare filters stored?", "Spare filters are stored in locker seven.") == (3, 3)
     assert question_coverage("what is it", "anything") == (0, 0)
+
+# ------------------------------------------------------------------ answer quality (visitor refinement)
+
+ANSWERABLE = [  # (question, phrase the answer must contain) - direct, paraphrase, reordered, filler
+    ("How many vacation days do employees get?", "28 days"),
+    ("How much holiday do staff receive each year?", "28 days"),
+    ("Employees get how many days of vacation?", "28 days"),
+    ("Could you please tell me, in simple terms, how many vacation days employees get?", "28 days"),
+    ("For how many minutes was the checkout service down?", "47 minutes"),
+    ("How quickly do I need to report a lost laptop?", "within one hour"),
+    ("Can unused vacation days be carried over?", "carried over"),
+]
+
+
+@pytest.mark.parametrize("question,phrase", ANSWERABLE)
+def test_valid_questions_are_not_falsely_refused(question, phrase):
+    turn = _samples_workspace().ask(question)
+    assert not turn.refused and phrase in turn.answer and turn.citations
+
+
+@pytest.mark.parametrize("question", [
+    "What is the policy on company cars?", "Who won the football world cup in 2018?",
+    "What is the boiling point of tungsten?",
+])
+def test_off_topic_questions_are_not_falsely_accepted(question):
+    assert _samples_workspace().ask(question).refused
+
+
+def test_weakly_related_and_duplicate_sentences_are_dropped():
+    ws = _samples_workspace()
+    turn = ws.ask("How many vacation days do employees get?")
+    assert "remotely" not in turn.answer and "Equipment" not in turn.answer
+    turn = ws.ask("How often are fully remote arrangements reviewed?")
+    sentences = [ln for ln in turn.answer.splitlines() if ln.startswith("- ")]
+    assert len(sentences) == 1 and "PARENTAL" not in turn.answer
+    assert len(turn.citations) == 1
+
+
+def test_every_answer_sentence_is_contained_in_its_cited_passage():
+    from measured_rag.visitor_answer import ANSWER_LINE_RE, supported
+
+    ws = _samples_workspace()
+    for question, _ in ANSWERABLE:
+        turn = ws.ask(question)
+        texts = {e["chunk_id"]: e["text"] for e in turn.evidence}
+        for line in turn.answer.splitlines():
+            m = ANSWER_LINE_RE.match(line)
+            if m:
+                assert m.group(2) in turn.citations and supported(m.group(1), texts[m.group(2)])
+
+
+def test_two_part_question_keeps_both_cited_sentences():
+    ws = VisitorWorkspace()
+    ws.add_pdf("manual.pdf", DOC_A)
+    turn = ws.ask("How often is the coolant pump inspected and where are spare filters stored?")
+    assert not turn.refused and len(turn.citations) == 2
+    assert "90 days" in turn.answer and "locker seven" in turn.answer
+
+
+def test_refine_answer_drops_unsupported_and_duplicate_lines():
+    from measured_rag.visitor_answer import refine_answer
+
+    raw = ("Grounded extractive answer (selected from retrieved evidence; not an LLM-generated answer):\n"
+           "- The pump is inspected every 90 days. [chunk_id=a]\n"
+           "- inspected every 90 days. [chunk_id=b]\n"
+           "- The pump is painted blue. [chunk_id=a]\n\nCitations: [a, b]")
+    passages = {"a": "The pump is inspected every 90 days.", "b": "is inspected every 90 days. Other."}
+    answer, cites = refine_answer("How often is the pump inspected?", raw, passages, list(passages.values()))
+    assert cites == ["a"] and "painted" not in answer and answer.count("[chunk_id=") == 1
+    assert refine_answer("q", "no sentence lines", passages, [])[1] is None
