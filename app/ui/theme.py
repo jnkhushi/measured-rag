@@ -621,7 +621,10 @@ div[data-testid="stStatusWidget"], div[data-testid="stExpander"]:has(div[data-te
 [class*="st-key-mr-preview-"] [data-testid="stText"] {{ font-size: 0.88rem; color: var(--mr-text); }}
 .st-key-mr-ws-chat [data-testid="stChatMessage"] {{ background: transparent; padding: 0.6rem 0; }}
 .st-key-mr-ws-chat [data-testid="stPopover"] button {{ justify-content: flex-start; font-size: 0.82rem;
-  border-color: var(--mr-accent-line); }}
+  border-color: var(--mr-accent-line); height: auto; min-height: 2.4rem; }}
+.st-key-mr-ws-chat [data-testid="stPopover"] button p,
+.st-key-mr-ws-chat [data-testid="stPopover"] button div {{ white-space: normal !important;
+  overflow: visible !important; text-overflow: clip !important; text-align: left; word-break: break-word; }}
 .st-key-mr-ws-chat [class*="st-key-visitor_pdf_suggest_"] button {{ border-radius: 999px; font-size: 0.86rem; }}
 .mr-ws-intro {{ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.8rem; margin: 0.6rem 0; }}
 .mr-ws-intro div {{ display: flex; gap: 0.7rem; padding: 1rem; border: 1px solid var(--mr-border);

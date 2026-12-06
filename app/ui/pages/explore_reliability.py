@@ -8,6 +8,8 @@ metric: it shows recorded values, their sample sizes and their state
 
 from __future__ import annotations
 
+import csv
+import io
 from typing import Any
 
 import streamlit as st
@@ -442,6 +444,51 @@ def _render_configurations(ab: rm.Ablation) -> None:
                        "within ordinary run-to-run variation and are not significant.")
 
     _render_config_comparison(ab, metric, strategy)
+    _render_all_rows(ab)
+
+
+ROWS_PAGE_SIZE = 50
+
+
+@st.cache_data(show_spinner=False)
+def _records_csv(records: tuple[tuple[tuple[str, Any], ...], ...]) -> bytes:
+    buf = io.StringIO()
+    if records:
+        writer = csv.DictWriter(buf, fieldnames=[k for k, _ in records[0]])
+        writer.writeheader()
+        writer.writerows(dict(r) for r in records)
+    return buf.getvalue().encode("utf-8")
+
+
+def _render_all_rows(ab: rm.Ablation) -> None:
+    """Every published ablation row: searchable, filterable, paginated, downloadable."""
+    records = rm.ablation_records(ab)
+    section_title(f"All {len(records)} ablation rows",
+                  "One row per configuration × strategy × query, values exactly as published")
+    c1, c2, c3 = st.columns([1.4, 1, 1])
+    search = c1.text_input("Search", key="er_rows_search", placeholder="e.g. sentence, q-exact-001, dim128")
+    strategies = c2.multiselect("Strategy", [rm.STRATEGY_NAMES.get(s, s) for s in ab.strategies],
+                                key="er_rows_strategy")
+    queries = c3.multiselect("Query", list(ab.query_ids), key="er_rows_query")
+    comparable = st.toggle("Only rows whose relevance labels are comparable", key="er_rows_comparable")
+    rows = rm.filter_records(records, search=search, strategies=strategies, queries=queries,
+                             comparable_only=comparable)
+    pages = max(1, -(-len(rows) // ROWS_PAGE_SIZE))
+    page = int(st.number_input(f"Page (of {pages})", min_value=1, max_value=pages, value=1, step=1,
+                               key=f"er_rows_page_{pages}")) if pages > 1 else 1
+    start = (page - 1) * ROWS_PAGE_SIZE
+    shown = rows[start:start + ROWS_PAGE_SIZE]
+    if not rows:
+        st.info(f"No rows match these filters (0 of {len(records)}).")
+        return
+    st.caption(f"{len(rows)} of {len(records)} rows match. Showing rows {start + 1}–{start + len(shown)}. "
+               "Empty metric cells are values the report records as null (Recall@5 has no defined value "
+               "for the query without a relevant chunk); they are not zeros. Rows whose labels are not "
+               "comparable are shown unchanged but do not measure retrieval quality.")
+    st.dataframe(shown, hide_index=True, use_container_width=True, height=_table_height(len(shown)))
+    st.download_button(f"Download the {len(rows)} matching rows (CSV)",
+                       _records_csv(tuple(tuple(r.items()) for r in rows)),
+                       file_name="ablation_rows.csv", mime="text/csv", key="er_rows_csv")
 
 
 def _render_config_comparison(ab: rm.Ablation, metric: str, strategy: str | None) -> None:

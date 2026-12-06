@@ -610,6 +610,41 @@ def load_ablation(data: Sequence[Mapping[str, Any]], ev: RetrievalEval) -> Ablat
     )
 
 
+ROW_METRICS = ("mrr", "hit_rate_at_k", "recall_at_k", "precision_at_k")
+
+
+def ablation_records(ab: Ablation) -> list[dict[str, Any]]:
+    """Every published ablation row, one record each, values as recorded (None stays None)."""
+    out = []
+    for i, r in enumerate(ab.rows, start=1):
+        c = ab.config(r.experiment_id)
+        rec: dict[str, Any] = {
+            "Row": i, "Configuration": r.experiment_id,
+            "Chunker": c.chunker if c else None, "Chunk size": c.chunk_size if c else None,
+            "Overlap": c.overlap if c else None, "Dim": c.embedding_dim if c else None,
+            "Strategy": STRATEGY_NAMES.get(r.strategy, r.strategy), "Query": r.query_id,
+            "Has relevant chunk": "yes" if r.answerable else "no",
+            "Labels comparable": "yes" if c and c.labels_valid else "no",
+        }
+        for m in ROW_METRICS:
+            rec[ABLATION_METRICS[m]["label"] if m in ABLATION_METRICS else m] = _num(r.metrics.get(m))
+        rec["Latency (ms)"] = r.latency_ms
+        out.append(rec)
+    return out
+
+
+def filter_records(records: Sequence[Mapping[str, Any]], *, search: str = "",
+                   strategies: Sequence[str] | None = None, queries: Sequence[str] | None = None,
+                   comparable_only: bool = False) -> list[Mapping[str, Any]]:
+    """Rows matching every filter; ``search`` matches any column's text, case-insensitively."""
+    needle = search.strip().lower()
+    return [r for r in records
+            if (not strategies or r["Strategy"] in strategies)
+            and (not queries or r["Query"] in queries)
+            and (not comparable_only or r["Labels comparable"] == "yes")
+            and (not needle or any(needle in str(v).lower() for v in r.values()))]
+
+
 def filter_configs(ab: Ablation, *, chunk_sizes: Sequence[int] | None = None,
                    overlaps: Sequence[int] | None = None, chunkers: Sequence[str] | None = None,
                    dims: Sequence[int] | None = None, labels_valid_only: bool = False) -> list[AblationConfig]:

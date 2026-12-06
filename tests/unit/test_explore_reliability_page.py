@@ -194,11 +194,12 @@ def test_configuration_comparison(mode):
 
     at.selectbox(key="er_cfg_a").set_value("chunk250_overlap0_fixed_dim128").run()
     assert "cannot be compared" in _text(at)
-    assert len(_frames(at)) == 1  # only the configuration table, no comparison tables
+    # Only the configuration table and the all-rows table; no comparison tables.
+    assert len(_frames(at)) == 2
 
     at.selectbox(key="er_cfg_metric").set_value("latency_ms").run()
     frames = _frames(at)
-    assert len(frames) == 3 and len(frames[2]) == 6
+    assert len(frames) == 4 and len(frames[2]) == 6  # the last frame is the all-rows table
 
 
 def _questions(at):

@@ -136,7 +136,8 @@ def display_answer(answer: str, numbers: dict[str, int]) -> str:
 
 def _source_label(n: int, ev: dict) -> str:
     # Popover/expander labels are markdown: the visitor-derived name is escaped.
-    return f"[{n}] {md_escape(ev.get('document_name'))} · p. {ev.get('page') or '—'}"
+    # The page comes first so it stays visible on narrow screens even if a long name wraps.
+    return f"[{n}] p. {ev.get('page') or '—'} · {md_escape(ev.get('document_name'))}"
 
 
 def _passage(ev: dict, turn, where_shown: str) -> None:
@@ -171,8 +172,7 @@ def _render_turn(turn) -> None:
         if overview and not turn.refused:
             st.caption("Overview mode: positional selection, not relevance-ranked retrieval.")
         if turn.refused:
-            reason = f" ({turn.refusal_reason})" if turn.refusal_reason else ""
-            st.warning(f"Insufficient evidence in the searched documents{reason}, so no answer is claimed. "
+            st.warning("Insufficient evidence in the searched documents, so no answer is claimed. "
                        "Try naming a specific term or section, or search more documents.")
         cited = [ev for ev in (turn.evidence or []) if _is_cited(turn, ev)]
         numbers = {str(ev.get("chunk_id")): i for i, ev in enumerate(cited, start=1)}

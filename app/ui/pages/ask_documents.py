@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+import re
 import time
 from collections.abc import Mapping
 from typing import Any
@@ -20,7 +22,6 @@ from app.ui.data import (
 )
 from app.ui.theme import (
     chip,
-    chips,
     empty_state,
     esc,
     fmt_metric,
@@ -301,6 +302,26 @@ def _render_query_form() -> tuple[str, str, int, bool, bool]:
     return question, strategy_label, int(top_k), run, clear
 
 
+_LOG = logging.getLogger(__name__)
+_CHUNK_MARK = re.compile(r"\s*\[chunk_id=([^\]\s]+)\]")
+
+
+def source_label(chunk_id: str) -> str:
+    """Readable label for a corpus passage id such as ``nist-csf-2.0-overview::chunk-3``."""
+    doc, _, part = chunk_id.partition("::")
+    title = doc.replace("nist-csf-", "NIST CSF ").replace("-", " ").strip() or chunk_id
+    m = re.fullmatch(r"chunk-(\d+)", part)
+    return f"{title} · passage {int(m.group(1)) + 1}" if m else title
+
+
+def readable_answer(answer: str, citations: list[Any]) -> str:
+    """Answer text with passage-id markers replaced by [n] source numbers (display only)."""
+    numbers = {str(c): i for i, c in enumerate(citations, start=1)}
+    lines = [ln for ln in (answer or "").splitlines() if not ln.startswith("Citations:")]
+    text = "\n".join(lines).strip()
+    return _CHUNK_MARK.sub(lambda m: f" [{numbers[m.group(1)]}]" if m.group(1) in numbers else "", text)
+
+
 def _render_answer_card(
     *,
     refused_flag: bool,
@@ -320,23 +341,25 @@ def _render_answer_card(
         meta.append(("End-to-end", fmt_ms(meas.get("end_to_end_latency_ms"))))
     with st.container(key="mr-refused-answer" if refused_flag else "mr-answer"):
         pill = status_pill("Unsupported / refused", "bad") if refused_flag else status_pill("Grounded answer", "ok")
-        hint = "No supported answer is claimed." if refused_flag else "Answer generated from retrieved evidence."
+        hint = "No supported answer is claimed." if refused_flag else "Sentences selected from retrieved passages, each cited."
         html_block(
             '<div class="mr-answer-head">'
             f'<div class="mr-chips">{pill}<span class="mr-section-hint">{esc(hint)}</span></div>'
             f"{meta_line(meta)}</div>"
         )
         if refused_flag:
-            if refusal_reason:
-                st.warning(f"Answer not supported by retrieved evidence. Reason: `{refusal_reason}`")
-            else:
-                st.warning("Answer not supported by retrieved evidence.")
+            # The internal reason code stays in logs and the diagnostics panel, not the message.
+            _LOG.info("NIST ask refused: %s", refusal_reason)
+            st.warning("The retrieved passages do not support an answer to this question, so none is "
+                       "claimed. Try naming a specific term from the framework.")
         label("Answer")
-        st.write(answer_text or "—")
+        st.write(readable_answer(answer_text, citations) or "—")
 
-        label("Citations")
+        label("Sources")
         if citations:
-            html_block(chips(chip(c) for c in citations))
+            for n, cid in enumerate(citations, start=1):
+                st.markdown(f"**[{n}]** {esc(source_label(str(cid)))}")
+            st.caption("Passage IDs, for traceability: " + ", ".join(str(c) for c in citations))
             if refused_flag:
                 st.caption(
                     "Retrieved evidence/citations are shown below for transparency; no supported answer is claimed."
