@@ -606,3 +606,39 @@ def test_display_answer_numbers_citations_without_changing_sentences():
         "- First sentence. [1]\n- Second sentence. [2]")
     refused = "Answer is not supported by the provided context. Retrieved chunk_ids: ['pdf-a:p1:c0']"
     assert display_answer(refused, {}) == "Answer is not supported by the provided context."
+
+def _samples_workspace():
+    ws = VisitorWorkspace()
+    for p in sorted((REPO / "app" / "assets" / "samples").glob("*.pdf")):
+        ws.add_pdf(p.name, p.read_bytes())
+    return ws
+
+
+@pytest.mark.parametrize("question", [
+    "What are the six CSF 2.0 Functions: Govern, Identify, Protect, Detect, Respond, Recover?",
+    "What are the six CSF 2.0 Functions?",
+    "How many days does a ferret pregnancy last?",
+])
+def test_off_topic_question_sharing_one_common_word_is_refused(question):
+    # I-1 (production verification): one shared everyday word ("six", "days") must not
+    # be enough for an answer; the cited passages must cover the question's key terms.
+    turn = _samples_workspace().ask(question)
+    assert turn.refused and turn.refusal_reason == "insufficient_relevant_evidence"
+    assert turn.citations == [] and "key terms" in turn.answer
+
+
+def test_suggested_sample_questions_are_still_answered():
+    from app.ui.pages.pdf_playground import SAMPLE_QUESTIONS
+
+    ws = _samples_workspace()
+    for question in [q for qs in SAMPLE_QUESTIONS.values() for q in qs]:
+        turn = ws.ask(question)
+        assert not turn.refused and turn.citations, question
+
+
+def test_question_coverage_counts_key_terms():
+    from measured_rag.visitor_pdf import question_coverage
+
+    assert question_coverage("What is the capital of France?", "Paris is lovely.") == (0, 2)
+    assert question_coverage("Where are spare filters stored?", "Spare filters are stored in locker seven.") == (3, 3)
+    assert question_coverage("what is it", "anything") == (0, 0)

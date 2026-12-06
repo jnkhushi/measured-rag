@@ -589,6 +589,25 @@ class VisitorWorkspace:
             return turn
 
 
+# Visitor workspace only: the shared answer policy accepts evidence that shares a single
+# meaningful term with the question, so an off-topic question sharing one everyday word
+# ("six") could be "answered". The workspace additionally requires the cited passages to
+# cover at least half of the question's key terms. The shared pipeline and the published
+# NIST evaluation are unchanged.
+MIN_QUESTION_COVERAGE = 0.5
+
+
+def question_coverage(question: str, text: str) -> tuple[int, int]:
+    """(key question terms found in ``text``, key question terms)."""
+    from measured_rag.generation.validation import _meaningful_terms, _term_overlap
+
+    terms = _meaningful_terms(question)
+    if not terms:
+        return 0, 0
+    found, _matched = _term_overlap(terms, text)
+    return found, len(terms)
+
+
 def _build_turn(question: str, result: dict[str, Any], names: dict[str, str]) -> ChatTurn:
     meta = {}
     artifact = result.get("artifact")
@@ -614,6 +633,13 @@ def _build_turn(question: str, result: dict[str, Any], names: dict[str, str]) ->
     # Presentation only: headings the shared selector kept at the start of a sentence are
     # removed from the displayed answer; citations and evidence are unchanged.
     answer = strip_answer_headings(str(result.get("answer") or ""), {e["chunk_id"]: e["text"] for e in evidence})
+    if not refused:
+        cited_text = " ".join(e["text"] for e in evidence if e["chunk_id"] in set(citations))
+        covered, total = question_coverage(question, cited_text)
+        if total and covered / total < MIN_QUESTION_COVERAGE:
+            refused, reason, citations = True, "insufficient_relevant_evidence", []
+            answer = (f"Answer is not supported by the provided context: the cited passages match only "
+                      f"{covered} of the question's {total} key terms.")
     return ChatTurn(
         question=question,
         answer=answer,
