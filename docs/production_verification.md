@@ -30,7 +30,7 @@
 | 2.10 | Deselect all | PASS | Chat input disabled; warning "Select at least one document to search." |
 | 2.11 | Reset workspace | PASS | "0 of 3", "No documents yet", 0 chat messages, input placeholder "Add a PDF to start asking" (disabled), Reset button hidden, "Load sample documents" offered again. |
 | 2.12 | Unsupported question → insufficient evidence | PASS, with one exception (2.13) | "What is the capital of France?" → **Insufficient evidence** pill plus warning; no answer claimed. |
-| 2.13 | Off-topic question sharing a common word | **FAIL** | With the samples loaded: "What are the six CSF 2.0 Functions: Govern, Identify, …?" → labelled "Answer from cited passages" and answered with irrelevant sentences ("…reviewed every six months.", "Economy class is standard for flights under six hours."). See issue I-1. |
+| 2.13 | Off-topic question sharing a common word | **FAIL → PASS after fix** | Before the fix (`9a37715`): "What are the six CSF 2.0 Functions: Govern, Identify, …?" was labelled "Answer from cited passages" and answered with irrelevant sentences ("…reviewed every six months.", "Economy class is standard for flights under six hours."). After `63e3194` and an app reboot, re-tested live: **Insufficient evidence**, "the cited passages match only 1 of the question's 9 key terms", no sources. "How many days does a ferret pregnancy last?" was also refused (1 of 5). In-scope questions were still answered with correct sources: vacation days → handbook p. 2; outage cause → postmortem p. 2. |
 | 2.14 | Invalid upload error state | PASS | A non-PDF named `fake.pdf` → "fake.pdf: This file is not a PDF. Only PDF files are accepted."; no document added; no exception. |
 | 2.15 | Conversation history | PASS | Earlier turns stayed visible; the header counted questions ("· 2 questions so far"). |
 
@@ -76,7 +76,7 @@
 
 | ID | Severity | Issue | Status |
 |---|---|---|---|
-| I-1 | **High** | The relevance gate can accept off-topic evidence that shares a common word ("six") with the question. The answer is then labelled "Answer from cited passages" with irrelevant sentences, which contradicts the product's core promise. | **Not fixed.** The fix belongs in the answer and refusal policy, which is evaluated methodology the owner asked not to change. Needs an owner decision. |
+| I-1 | **High** | The relevance gate can accept off-topic evidence that shares a common word ("six") with the question. The answer is then labelled "Answer from cited passages" with irrelevant sentences, which contradicts the product's core promise. | **Fixed in `63e3194`, verified live.** With owner approval, the AI Workspace now requires the cited passages to cover at least half of the question's key terms, and refuses otherwise. The shared answer pipeline, the NIST "Ask the corpus" tab and the published NIST evaluation are unchanged, so the published results remain valid. Regression tests were added; the full suite passed (993 passed, 2 skipped). |
 | I-2 | Medium | Answers can include low-relevance extra sentences (the vacation answer also lists remote work and equipment). Chunk overlap can repeat the same sentence as two sources. | Not fixed (same methodology constraint). |
 | I-3 | Low | The refusal warning shows an internal reason code, "(insufficient_relevant_evidence)". | Display only; not fixed under the "no changes unless critical" instruction. |
 | I-4 | Low | On mobile, source-chip labels truncate the page number; it is visible after opening the chip. | Not fixed. |
@@ -87,15 +87,14 @@
 
 ## 7. Ready for recruiters?
 
-**Mostly, with one material caveat.** A first-time visitor can open the URL, understand the
+**Yes, for the tested journeys.** A first-time visitor can open the URL, understand the
 product, load samples or upload their own PDFs, ask questions, open the exact cited passages
 with page numbers, scope questions to chosen documents, remove and reset, and explore the
 real published evaluations interactively on desktop and mobile. Every control tested works.
 Hash-verified NIST data and session isolation held under live testing.
 
-The caveat is I-1. An off-topic question that happens to share an everyday word with the
-documents can produce a confidently labelled but irrelevant "answer". A sceptical recruiter
-probing the "insufficient evidence" behaviour could hit it. Questions that are on topic, or
-clearly unrelated (e.g. "capital of France"), behave correctly. Fixing I-1 requires a change to
-the answer-acceptance policy and a re-run of the reliability evaluation, which needs the
-owner's approval.
+The previously material caveat (I-1, off-topic questions answered with irrelevant sentences)
+is fixed and re-verified live. The remaining issues (I-2 to I-6) affect answer polish and
+presentation, not correctness of refusals or data integrity. The deployed code includes
+`63e3194`: the refusal message it introduced appears live. The exact SHA is still not readable
+from the app, and Streamlit Cloud needed a manual reboot to pick up each push.
