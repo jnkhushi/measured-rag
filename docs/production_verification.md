@@ -1,7 +1,7 @@
 # Production verification — public demo
 
 - **URL:** https://measured-rag-jnkhushi.streamlit.app/ (app frame tested directly at `/~/+/`)
-- **Date:** 2026-12-07
+- **Date:** 2026-12-07 (first pass on `9a37715`/`63e3194`; final pass on `cfef013`, section 8)
 - **Method:** live interaction in a real browser (Chromium, built-in browser pane) against the public
   deployment, at desktop width and at a 375 × 812 mobile viewport. Local test results are not
   counted as evidence for any live result below.
@@ -77,15 +77,17 @@
 | ID | Severity | Issue | Status |
 |---|---|---|---|
 | I-1 | **High** | The relevance gate can accept off-topic evidence that shares a common word ("six") with the question. The answer is then labelled "Answer from cited passages" with irrelevant sentences, which contradicts the product's core promise. | **Fixed in `63e3194`, verified live.** With owner approval, the AI Workspace now requires the cited passages to cover at least half of the question's key terms, and refuses otherwise. The shared answer pipeline, the NIST "Ask the corpus" tab and the published NIST evaluation are unchanged, so the published results remain valid. Regression tests were added; the full suite passed (993 passed, 2 skipped). |
-| I-2 | Medium | Answers can include low-relevance extra sentences (the vacation answer also lists remote work and equipment). Chunk overlap can repeat the same sentence as two sources. | Not fixed (same methodology constraint). |
-| I-3 | Low | The refusal warning shows an internal reason code, "(insufficient_relevant_evidence)". | Display only; not fixed under the "no changes unless critical" instruction. |
-| I-4 | Low | On mobile, source-chip labels truncate the page number; it is visible after opening the chip. | Not fixed. |
-| I-5 | Low | The NIST corpus Ask tab still shows raw `[chunk_id=…]` markers and the label "Answer generated from retrieved evidence", unlike the workspace. | Not fixed. |
-| I-6 | Low | No flat view or export of the 972 ablation rows; they are reachable through filters and per-query comparison. | Not fixed. |
+| I-2 | Medium | Answers can include low-relevance extra sentences (the vacation answer also lists remote work and equipment). Chunk overlap can repeat the same sentence as two sources. | **Partly fixed in `a0d7ac1`/`cfef013`, verified live (section 8).** Visitor answers drop unsupported, weakly related and near-duplicate sentences (at most 3 kept). Some loosely related extras remain (8.3). |
+| I-3 | Low | The refusal warning shows an internal reason code, "(insufficient_relevant_evidence)". | **Fixed in `8d3f564`, verified live (8.3).** The code is logged, not shown. |
+| I-4 | Low | On mobile, source-chip labels truncate the page number; it is visible after opening the chip. | **Fixed in `8d3f564`, verified live (8.6).** |
+| I-5 | Low | The NIST corpus Ask tab still shows raw `[chunk_id=…]` markers and the label "Answer generated from retrieved evidence", unlike the workspace. | **Fixed in `8d3f564`, verified live (8.5).** |
+| I-6 | Low | No flat view or export of the 972 ablation rows; they are reachable through filters and per-query comparison. | **Fixed in `8d3f564`, verified live (8.4).** |
 | I-7 | Info | Streamlit Cloud did not redeploy automatically after pushes; a manual reboot was needed. | Operational; reboot after each push. |
 | I-8 | Info | The exact deployed SHA cannot be read from the app. | See section 1. |
 
 ## 7. Ready for recruiters?
+
+> Superseded by the final pass in section 8 and the decision in [RELEASE_REPORT.md](RELEASE_REPORT.md). The text below is the earlier verdict on `63e3194`.
 
 **Yes, for the tested journeys.** A first-time visitor can open the URL, understand the
 product, load samples or upload their own PDFs, ask questions, open the exact cited passages
@@ -98,3 +100,67 @@ is fixed and re-verified live. The remaining issues (I-2 to I-6) affect answer p
 presentation, not correctness of refusals or data integrity. The deployed code includes
 `63e3194`: the refusal message it introduced appears live. The exact SHA is still not readable
 from the app, and Streamlit Cloud needed a manual reboot to pick up each push.
+
+## 8. Final pass on `cfef013` (live)
+
+`cfef013` was pushed to `main` (`git ls-remote origin main` → `cfef013a98807ae843eaa7a5874d74fc6054dcdc`).
+The live app shows behaviour that only `cfef013` has (8.1), so it was serving that code during
+these tests. The exact SHA is still not readable from the app (I-8). All tests below were run
+in a real browser after that deployment.
+
+### 8.1 Deployment identity
+
+| Check | Result | Evidence |
+|---|---|---|
+| Live app runs `cfef013` code | PASS | "How much money is there for setting up a home office?" now includes "A one-time home office allowance of 600 euros covers a desk, a chair or lighting. [1]". Before `cfef013` the shared selector never chose that sentence for this question. |
+
+### 8.2 AI Workspace journey
+
+| # | Test | Result | Evidence |
+|---|---|---|---|
+| 8.2.1 | Load samples | PASS | Both samples "ready — 3 of 3 pages" (6 and 7 passages). |
+| 8.2.2 | Reset | PASS | "No documents yet", 0 messages. |
+| 8.2.3 | Upload two PDFs in one action | PASS | `maintenance-manual.pdf` and `ferret-notes.pdf`: two cards "Ready · 2 pages · 2 passages", header "Searching 2 of 2 documents". |
+| 8.2.4 | Select only document A | PASS | Real click unticked ferret-notes → "Searching 1 of 2 documents". Ferret question → Insufficient evidence ("Searched 1 document: maintenance-manual.pdf"). "Where are spare filters stored?" → "Spare filters are stored in locker seven of the lower deck. [1]". |
+| 8.2.5 | Remove a document | PASS | Removed maintenance-manual → "Document removed and deleted from memory.", "Searching 1 of 1 document". The filters question → Insufficient evidence; the ferret question → "Kits are weaned at roughly eight weeks of age. [1]". |
+| 8.2.6 | Source popover | PASS | "[1] p. 2 · ferret-notes.pdf" opens "ferret-notes.pdf · page 2 · Retrieval rank 1 · cited in the answer · passage `…:p2:c0`" with the exact sentence. |
+| 8.2.7 | Invalid upload | PASS | Non-PDF `fake.pdf` → "This file is not a PDF. Only PDF files are accepted."; 0 exceptions; document count unchanged. |
+| 8.2.8 | Deselect all | PASS | Chat input disabled; "Select at least one document to search." |
+
+### 8.3 Answer quality (live, samples)
+
+| Question | Kind | Result | Live answer |
+|---|---|---|---|
+| How much money is there for setting up a home office? | paraphrase, previously missed | PASS | Equipment sentence and the 600-euro allowance sentence, both [1]. |
+| How much holiday do staff receive each year? | synonyms | PASS, with extras | "Employees get 28 days of paid vacation per calendar year…" [2], plus the learning-budget and carry-over sentences (loosely related; see I-2). |
+| Why did checkout go down? | synonym ("why" → cause) | PARTIAL | Answered with the outage window and traffic sentences and the document's title line. The cause sentence ("caused by a configuration change") is not included; "What caused the checkout outage?" returns it (tested locally). Listed as a limitation. |
+| What is the policy on company cars? | off-topic, shares "policy"/"company" | PASS | Insufficient evidence, "match 1 of its 3 key terms". No reason code shown. |
+| What are the six CSF 2.0 Functions…? | other corpus | PASS | Insufficient evidence, "1 of its 9 key terms". |
+
+### 8.4 Explore Reliability
+
+| # | Test | Result | Evidence |
+|---|---|---|---|
+| 8.4.1 | Five sections | PASS | Overview, Strategy comparison, Configurations, Questions, Methodology: each rendered, 0 exceptions, no "CISA". |
+| 8.4.2 | All 972 rows | PASS | "All 972 ablation rows": "972 of 972 rows match. Showing rows 1–50"; null metrics are explained as not zeros. |
+| 8.4.3 | Search | PASS | "q-exact-001" → "162 of 972 rows match" (54 configurations × 3 strategies), "Page (of 4)". |
+| 8.4.4 | Comparable-labels filter | PASS | With the search above → "6 of 972 rows match" (2 comparable configurations × 3 strategies). |
+| 8.4.5 | Pagination | PASS | Page 20 → "Showing rows 951–972". |
+| 8.4.6 | CSV export | PASS (label), file NOT TESTED live | The button reads "Download the 972 matching rows (CSV)" and follows the filter ("…162 matching rows"). No file was downloaded in the live test; the CSV content is covered by unit tests. |
+
+### 8.5 NIST corpus
+
+| Test | Result | Evidence |
+|---|---|---|
+| Read-only | PASS | Tabs Ask the corpus / Documents / Index health; 0 file uploaders; buttons only "Ask" and "Clear". |
+| Readable answer and sources | PASS | "What are the core functions of the NIST Cybersecurity Framework?" → three sentences marked [1]–[3]; sources "[1] NIST CSF 2.0 overview · passage 1" etc.; passage IDs listed separately for traceability; no `chunk_id=` markers, no reason codes, no "CISA". One sentence keeps a Markdown `**` from the source text (shared generator output, unchanged by design). |
+
+### 8.6 Mobile (375 × 812) and security
+
+| Test | Result | Evidence |
+|---|---|---|
+| No horizontal overflow | PASS | Home, Explore Reliability, NIST corpus and AI Workspace (with answer): `scrollWidth` = 375 = viewport; 0 elements past the viewport outside tables and charts. |
+| Source chips | PASS | "[1] p. 2 · northwind-employee-handbook.pdf" wraps onto two lines inside the viewport; the page number is visible and not clipped. |
+| Second-session isolation | PASS | A new browser tab opened while the first session held a document and 4 questions: "0 of 3", "No documents yet", 0 messages, none of the first session's file names. |
+| Home page | PASS | Hero, the four facts (3 strategies, 6 queries, 972 rows / 54 configurations, 15 cases) and both entry buttons; 0 exceptions. |
+| Server disk persistence | NOT TESTED live | As 5.2: the Streamlit Cloud filesystem cannot be inspected. Code-level and unit-test evidence only. |
