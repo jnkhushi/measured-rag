@@ -653,6 +653,8 @@ ANSWERABLE = [  # (question, phrase the answer must contain) - direct, paraphras
     ("For how many minutes was the checkout service down?", "47 minutes"),
     ("How quickly do I need to report a lost laptop?", "within one hour"),
     ("Can unused vacation days be carried over?", "carried over"),
+    # the shared selector misses this sentence; it is recovered from the cited passage
+    ("How much money is there for setting up a home office?", "600 euros"),
 ]
 
 
@@ -712,3 +714,16 @@ def test_refine_answer_drops_unsupported_and_duplicate_lines():
     answer, cites = refine_answer("How often is the pump inspected?", raw, passages, list(passages.values()))
     assert cites == ["a"] and "painted" not in answer and answer.count("[chunk_id=") == 1
     assert refine_answer("q", "no sentence lines", passages, [])[1] is None
+
+
+def test_refine_answer_recovers_a_missed_sentence_only_from_cited_passages():
+    from measured_rag.visitor_answer import refine_answer
+
+    raw = ("Grounded extractive answer (selected from retrieved evidence; not an LLM-generated answer):\n"
+           "- Every employee receives a laptop for the home office. [chunk_id=a]\n\nCitations: [a]")
+    passages = {"a": "Every employee receives a laptop for the home office. A one-time home office "
+                     "allowance of 600 euros covers a desk.",
+                "b": "The home office money is 900 euros for everyone in this other passage."}
+    answer, cites = refine_answer("How much money is there for a home office?", raw, passages,
+                                  list(passages.values()))
+    assert "600 euros" in answer and "900" not in answer and cites == ["a"]

@@ -117,6 +117,24 @@ def _near_duplicate(a: str, b: str) -> bool:
     return inter / len(wa | wb) >= 0.8 or inter / min(len(wa), len(wb)) >= 0.9
 
 
+QUANTITY_RE = re.compile(r"(how (much|many|long|often|quickly|soon|far|old)|when|what time|how big)", re.I)
+_DIGIT_RE = re.compile(r"\d")
+_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+")
+MAX_SENTENCES = 3
+
+
+def passage_sentences(text: str) -> list[str]:
+    """Complete sentences of a passage: a chunk can start or end mid-sentence, so a piece
+    is kept only if it starts with a capital letter or digit and ends with . ! or ?."""
+    flat = " ".join((text or "").split())
+    out = []
+    for piece in _SENTENCE_SPLIT_RE.split(flat):
+        piece = piece.strip()
+        if len(piece.split()) >= 4 and (piece[:1].isupper() or piece[:1].isdigit()) and piece[-1:] in ".!?":
+            out.append(piece)
+    return out
+
+
 def refine_answer(question: str, answer: str, passages: Mapping[str, str],
                   corpus: Sequence[str]) -> tuple[str, list[str] | None]:
     """Return (answer, citations) keeping only supported, relevant, non-duplicate sentences.
@@ -135,26 +153,47 @@ def refine_answer(question: str, answer: str, passages: Mapping[str, str],
         return answer, None
     q = key_terms(question)
     weights = idf_weights(q, corpus or list(passages.values()))
+    bonus = 0.5 * max(weights.values(), default=0.0) if QUANTITY_RE.search(question or "") else 0.0
+
+    def score(sentence: str) -> float:
+        st = text_terms(sentence)
+        base = sum(w for t, w in weights.items() if _matches(t, st))
+        # Answer-type preference: a "how much / how many / how long / when" question is
+        # answered by a sentence that states a number, so such sentences rank higher.
+        return base + (bonus if base > 0 and _DIGIT_RE.search(sentence) else 0.0)
+
     scored = []
     for sentence, cid in cand:
         if not supported(sentence, passages.get(cid, "")):
             log.info("visitor answer: dropped unsupported sentence (citation %s)", cid)
             continue
-        st = text_terms(sentence)
-        scored.append((sum(w for t, w in weights.items() if _matches(t, st)), sentence, cid))
+        scored.append((score(sentence), sentence, cid))
+    best_generated = max((s for s, _, _ in scored), default=0.0)
+    if best_generated > 0:
+        # The shared selector can miss the best sentence for a paraphrased question. Complete
+        # sentences of the passages it already cited are candidates too, scored the same way;
+        # each one is copied verbatim and cited to that passage. Uncited passages are not
+        # mined: they would widen the evidence beyond what retrieval and selection chose.
+        for cid in dict.fromkeys(c for _, _, c in scored):
+            for sentence in passage_sentences(passages.get(cid, "")):
+                if not any(_near_duplicate(sentence, s) for _, s, _ in scored):
+                    scored.append((score(sentence), sentence, cid))
+        scored.sort(key=lambda x: -x[0])
     best = max((s for s, _, _ in scored), default=0.0)
     kept: list[tuple[str, str]] = []
-    for score, sentence, cid in scored:
+    for sc, sentence, cid in scored:
         # With no key term in any sentence (short generic questions such as "How does it
         # work?") there is no relevance signal to compare: keep the generator's choice and
         # leave the decision to the caller's coverage check on the cited passages.
-        if best > 0 and score < 0.5 * best:
+        if best > 0 and sc < 0.5 * best:
             log.info("visitor answer: dropped weakly related sentence (citation %s)", cid)
             continue
         if any(_near_duplicate(sentence, k) for k, _ in kept):
             log.info("visitor answer: dropped duplicate sentence (citation %s)", cid)
             continue
         kept.append((sentence, cid))
+        if best > 0 and len(kept) >= MAX_SENTENCES:
+            break
     citations = list(dict.fromkeys(cid for _, cid in kept))
     header = [ln for ln in lines if ln and not ANSWER_LINE_RE.match(ln) and not ln.startswith("Citations:")]
     body = [f"- {s} [chunk_id={c}]" for s, c in kept]

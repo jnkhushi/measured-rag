@@ -1,5 +1,14 @@
 # Measured RAG — Architecture
 
+> **Status note (2026-12-07):** this document was written at milestones M0/M1, and several of
+> its "planned / not implemented" entries have since been built: BM25 and hybrid RRF retrieval
+> (`src/measured_rag/retrieval/`), the hashing embedder, the local JSON index with a pinned
+> NIST-only snapshot, the extractive generator with citation validation
+> (`src/measured_rag/generation/`), the evaluation modules (`src/measured_rag/evaluation/`), the
+> Streamlit apps (`app/`) and the visitor PDF workspace. The public deployment is described in
+> [DEPLOYMENT.md](DEPLOYMENT.md) and [RELEASE_REPORT.md](RELEASE_REPORT.md). Where this document
+> and the code differ, the code is authoritative.
+
 This document describes the **current** architecture of `measured-rag` as implemented in the repository and distinguishes implemented, partially implemented/runtime-unverified, and planned components. It is based on source inspection (`src/measured_rag/`, `scripts/`, `configs/`, `tests/`, existing docs) and does **not** claim runtime results that have not been verified here.
 
 ## 1. Overall system architecture

@@ -2,7 +2,25 @@
 
 from __future__ import annotations
 
+import sys
+
 import pytest
+
+
+@pytest.fixture(autouse=True)
+def _restore_main_module():
+    """Undo Streamlit AppTest's replacement of ``sys.modules["__main__"]``.
+
+    AppTest leaves the script it ran registered as ``__main__``. Child processes
+    started later with the ``spawn`` method re-execute ``__main__`` before their
+    target, so a later cross-process test would run that Streamlit script first.
+    ``app/streamlit_public.py`` forces public read-only mode, which made those
+    children fail their lock calls with ReadOnlyModeError.
+    """
+    main = sys.modules.get("__main__")
+    yield
+    if main is not None:
+        sys.modules["__main__"] = main
 
 
 @pytest.fixture

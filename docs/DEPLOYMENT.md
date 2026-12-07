@@ -39,8 +39,15 @@ Required runtime resources:
   (`client.showErrorDetails = "none"`).
 - `.streamlit/config.toml` sets `server.maxUploadSize = 10`. Streamlit rejects larger upload
   requests with HTTP 413. That is the same 10 MB as the local document limit.
+- Pages: Home, AI Workspace (visitor PDFs), Explore Reliability (the published, hash-verified
+  NIST-only reports, including all 972 ablation rows with CSV export) and NIST corpus (Ask,
+  Documents and Index health, read-only).
+- **Redeploying:** Streamlit Community Cloud did not always pick up a push to `main` by itself
+  during this project. After pushing, check the live app for the change; if it is missing, use
+  **Reboot app** in the Streamlit Cloud dashboard (requires the owner's sign-in). A push alone
+  is not evidence of a deploy.
 
-### "Try with your own PDF" (public demo only)
+### AI Workspace: questions about your own PDFs (public demo only)
 
 This is a separate page in the public demo. Visitors can ask questions about their own PDFs. The
 page is not shown in local mode, and it never reads or writes the NIST index or the local
@@ -94,6 +101,19 @@ document store.
     the workspace's memory beside the retrieval index, not in it, and are wiped with it.
     Retrieval passages (`:c<n>`) and their ranking are unchanged.
 - Questions with no content words get "please ask a more specific question".
+- Retrieval answers are refined after the shared generator, for visitor documents only
+  (`src/measured_rag/visitor_answer.py`):
+  - every sentence must be contained, word for word, in the passage it cites, or it is dropped;
+  - sentences are scored by the question's key terms (IDF-weighted, with a small synonym table
+    and prefix matching for word forms). Sentences scoring below half of the best are dropped,
+    near-duplicates (for example from chunk overlap) are shown once, and at most 3 are kept;
+  - for "how much / how many / how long / when" questions, sentences stating a number rank
+    higher;
+  - complete sentences of the passages the generator already cited are also candidates, so a
+    sentence the shared selector missed can still be shown. Uncited passages are never mined.
+- Coverage gate: if the cited passages contain fewer than half of the question's key terms,
+  the answer is refused as insufficient evidence (`MIN_QUESTION_COVERAGE = 0.5` in
+  `visitor_pdf.py`). The reason code is logged, not shown to the visitor.
 - Retrieval answers: a numbered section heading that the shared extractive selector kept at
   the start of a sentence ("The Problem Official monitoring ...") is removed from the displayed
   sentence. This happens only when the cited passage has that heading on its own numbered line

@@ -1,5 +1,13 @@
 # Measured RAG — Evaluation Plan and Methodology
 
+> **Status note (2026-12-07):** this plan predates the evaluation work. Retrieval metrics (MRR,
+> Hit rate@k, Recall@k, Precision@k, and nDCG@k in the local benchmark), dense/BM25/hybrid RRF comparisons,
+> a 54-configuration ablation and a 15-case reliability evaluation have since been implemented
+> and run on the NIST-only corpus. The results are published, hash-pinned, in
+> `data/published/nist-only/` and shown in the app's Explore Reliability page; see
+> [RELEASE_REPORT.md](RELEASE_REPORT.md) for scope and caveats. The status lines below describe
+> the plan as originally written.
+
 This document defines the **evaluation intent and proposed methodology** for Measured RAG. It is written for an evaluation-first, research-oriented RAG system where claims must be supported by measured evidence.
 
 > **Status:** The evaluation framework, datasets, metric implementations, experiment runs, and comparative reports are **not implemented and no evaluation is complete**. `configs/eval/default_eval.yaml` is a placeholder only. **No benchmark results, datasets-as-executed, experiments, or performance improvements are reported or fabricated.**
