@@ -1,0 +1,166 @@
+%PDF-1.3
+%‚„œ”
+1 0 obj
+<<
+/Producer (pypdf)
+>>
+endobj
+2 0 obj
+<<
+/Type /Pages
+/Count 3
+/Kids [ 5 0 R 7 0 R 9 0 R ]
+>>
+endobj
+3 0 obj
+<<
+/Type /Catalog
+/Pages 2 0 R
+>>
+endobj
+4 0 obj
+<<
+/Type /Font
+/Subtype /Type1
+/BaseFont /Helvetica
+>>
+endobj
+5 0 obj
+<<
+/Type /Page
+/Resources <<
+/Font <<
+/F1 4 0 R
+>>
+>>
+/MediaBox [ 0.0 0.0 612 792 ]
+/Parent 2 0 R
+/Contents 6 0 R
+>>
+endobj
+6 0 obj
+<<
+/Length 1087
+>>
+stream
+BT
+/F1 11 Tf
+14 TL
+50 740 Td
+(NORTHWIND LABS EMPLOYEE HANDBOOK \(FICTIONAL SAMPLE\)) Tj T*
+(This handbook is a fictional sample document created for the Measured RAG demo.) Tj T*
+(Northwind Labs is not a real company.) Tj T*
+() Tj T*
+(1. REMOTE WORK POLICY) Tj T*
+(Employees may work remotely up to four days per week. Each team keeps one shared office) Tj T*
+(day, chosen by the team lead and published in the team calendar. Fully remote) Tj T*
+(arrangements require written approval from the department head and are reviewed every) Tj T*
+(six months.) Tj T*
+(Remote employees must be reachable during core hours, 10:00 to 15:00 in their local time) Tj T*
+(zone. Outside core hours, people are free to arrange their own schedule.) Tj T*
+() Tj T*
+(2. EQUIPMENT AND HOME OFFICE) Tj T*
+(Every employee receives a laptop, a monitor and a headset. A one-time home office) Tj T*
+(allowance of 600 euros covers a desk, a chair or lighting. Receipts must be submitted) Tj T*
+(within 60 days of purchase. Equipment remains company property and is returned when) Tj T*
+(employment ends.) Tj T*
+ET
+endstream
+endobj
+7 0 obj
+<<
+/Type /Page
+/Resources <<
+/Font <<
+/F1 4 0 R
+>>
+>>
+/MediaBox [ 0.0 0.0 612 792 ]
+/Parent 2 0 R
+/Contents 8 0 R
+>>
+endobj
+8 0 obj
+<<
+/Length 875
+>>
+stream
+BT
+/F1 11 Tf
+14 TL
+50 740 Td
+(3. PAID TIME OFF) Tj T*
+(Employees get 28 days of paid vacation per calendar year, in addition to public) Tj T*
+(holidays. Up to five unused vacation days may be carried over to the next year; carried-) Tj T*
+(over days expire on 31 March.) Tj T*
+(Sick leave does not count against vacation. For absences longer than three consecutive) Tj T*
+(days, a medical certificate is required.) Tj T*
+() Tj T*
+(4. PARENTAL LEAVE) Tj T*
+(Parents receive 20 weeks of fully paid parental leave, regardless of gender, available) Tj T*
+(within the first 18 months after a birth or adoption. Leave may be split into at most) Tj T*
+(three blocks.) Tj T*
+() Tj T*
+(5. LEARNING BUDGET) Tj T*
+(Each employee has an annual learning budget of 1,500 euros for courses, conferences and) Tj T*
+(books, plus five learning days. Unused budget does not roll over.) Tj T*
+ET
+endstream
+endobj
+9 0 obj
+<<
+/Type /Page
+/Resources <<
+/Font <<
+/F1 4 0 R
+>>
+>>
+/MediaBox [ 0.0 0.0 612 792 ]
+/Parent 2 0 R
+/Contents 10 0 R
+>>
+endobj
+10 0 obj
+<<
+/Length 706
+>>
+stream
+BT
+/F1 11 Tf
+14 TL
+50 740 Td
+(6. SECURITY BASICS) Tj T*
+(Laptops must use full-disk encryption and lock automatically after five minutes of) Tj T*
+(inactivity. Passwords are stored only in the company password manager. Multi-factor) Tj T*
+(authentication is mandatory for email, source control and the HR system.) Tj T*
+(Suspected security incidents, including lost devices and phishing emails, must be) Tj T*
+(reported to security@northwind.example within one hour of discovery.) Tj T*
+() Tj T*
+(7. EXPENSES) Tj T*
+(Travel is booked through the company travel tool. Economy class is standard for flights) Tj T*
+(under six hours. Meal expenses during travel are reimbursed up to 50 euros per day.) Tj T*
+ET
+endstream
+endobj
+xref
+0 11
+0000000000 65535 f 
+0000000015 00000 n 
+0000000054 00000 n 
+0000000125 00000 n 
+0000000174 00000 n 
+0000000244 00000 n 
+0000000376 00000 n 
+0000001515 00000 n 
+0000001647 00000 n 
+0000002573 00000 n 
+0000002706 00000 n 
+trailer
+<<
+/Size 11
+/Root 3 0 R
+/Info 1 0 R
+>>
+startxref
+3464
+%%EOF

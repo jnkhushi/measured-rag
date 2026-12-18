@@ -1,0 +1,28 @@
+manifest_id: nist-only-corpus
+manifest_version: 1.0.0
+corpus_id: nist-csf-2.0-excerpt
+corpus_version: 1.0.0
+attribution:
+  credit_line: Republished courtesy of the National Institute of Standards and Technology.
+  recommended_citation: National Institute of Standards and Technology (2024), The
+    NIST Cybersecurity Framework (CSF) 2.0, NIST Cybersecurity White Paper (CSWP)
+    NIST CSWP 29. https://doi.org/10.6028/NIST.CSWP.29
+  third_party_qualification: Some works published by NIST may have been written by
+    third parties and may be subject to copyright protection.
+  source_attribution: Based on the NIST Cybersecurity Framework (CSF) 2.0.
+  local_material_status: paraphrase/summary, not a verbatim reproduction
+sources:
+- id: nist-csf-2.0-overview
+  title: The NIST Cybersecurity Framework (CSF) 2.0
+  source_url: https://nvlpubs.nist.gov/nistpubs/CSWP/NIST.CSWP.29.pdf
+  publication_date: '2024-02-26'
+  version: '2.0'
+  license_or_terms: U.S. Government work; NIST publications are generally available
+    for public use. Verify current terms at the source URL.
+  local_path: data/raw/nist_csf_2_overview.md
+  format: markdown
+  notes: Local starter excerpt/summary created for M1 baseline pipeline development;
+    not a substitute for the full official document.
+  content_sha256: 6682b339d4c9f369d46ac7dcd78564b51f5f9d2a0b40aa07a0a710f607f27242
+  corpus_content_fingerprint: 22d6441ed711e3b80bb89e674740568fc4c97bc12d13ffc0965c0d9e3e287321
+  manifest_fingerprint: dfd2cbc38de6a8b632af38e511ab3990a90da4bc7f996166a3936699225d6de2

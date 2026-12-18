@@ -1,0 +1,164 @@
+%PDF-1.3
+%‚„œ”
+1 0 obj
+<<
+/Producer (pypdf)
+>>
+endobj
+2 0 obj
+<<
+/Type /Pages
+/Count 3
+/Kids [ 5 0 R 7 0 R 9 0 R ]
+>>
+endobj
+3 0 obj
+<<
+/Type /Catalog
+/Pages 2 0 R
+>>
+endobj
+4 0 obj
+<<
+/Type /Font
+/Subtype /Type1
+/BaseFont /Helvetica
+>>
+endobj
+5 0 obj
+<<
+/Type /Page
+/Resources <<
+/Font <<
+/F1 4 0 R
+>>
+>>
+/MediaBox [ 0.0 0.0 612 792 ]
+/Parent 2 0 R
+/Contents 6 0 R
+>>
+endobj
+6 0 obj
+<<
+/Length 781
+>>
+stream
+BT
+/F1 11 Tf
+14 TL
+50 740 Td
+(INCIDENT POSTMORTEM: CHECKOUT OUTAGE \(FICTIONAL SAMPLE\)) Tj T*
+(This postmortem is a fictional sample document created for the Measured RAG demo. The) Tj T*
+(company, systems and people are invented.) Tj T*
+() Tj T*
+(SUMMARY) Tj T*
+(On 14 March, checkout was unavailable for 47 minutes: the checkout service of the Acme) Tj T*
+(Market web shop was down from 18:02 to 18:49 UTC. During the outage, customers could) Tj T*
+(browse products but every attempt to pay failed with an error page. An estimated 3,200) Tj T*
+(orders were not completed.) Tj T*
+() Tj T*
+(IMPACT) Tj T*
+(Roughly 41 percent of evening traffic reached the checkout page during the outage) Tj T*
+(window. Support received 380 tickets. No payment data was lost or exposed.) Tj T*
+ET
+endstream
+endobj
+7 0 obj
+<<
+/Type /Page
+/Resources <<
+/Font <<
+/F1 4 0 R
+>>
+>>
+/MediaBox [ 0.0 0.0 612 792 ]
+/Parent 2 0 R
+/Contents 8 0 R
+>>
+endobj
+8 0 obj
+<<
+/Length 814
+>>
+stream
+BT
+/F1 11 Tf
+14 TL
+50 740 Td
+(ROOT CAUSE) Tj T*
+(The checkout outage was caused by a configuration change. A change deployed at 17:58) Tj T*
+(reduced the database connection pool of the checkout service from 200 to 20 connections.) Tj T*
+(The change was intended for the staging environment only, but the deployment pipeline) Tj T*
+(applied it to production because both environments shared one configuration file.) Tj T*
+(Under evening load, all 20 connections were exhausted within four minutes, and new) Tj T*
+(payment requests timed out after 30 seconds.) Tj T*
+() Tj T*
+(DETECTION AND RESPONSE) Tj T*
+(The error-rate alert fired at 18:06. The on-call engineer identified the connection pool) Tj T*
+(exhaustion at 18:31 and rolled back the configuration at 18:44. Checkout recovered at) Tj T*
+(18:49.) Tj T*
+ET
+endstream
+endobj
+9 0 obj
+<<
+/Type /Page
+/Resources <<
+/Font <<
+/F1 4 0 R
+>>
+>>
+/MediaBox [ 0.0 0.0 612 792 ]
+/Parent 2 0 R
+/Contents 10 0 R
+>>
+endobj
+10 0 obj
+<<
+/Length 854
+>>
+stream
+BT
+/F1 11 Tf
+14 TL
+50 740 Td
+(WHAT WENT WELL) Tj T*
+(The alert fired within four minutes, and the rollback procedure worked on the first) Tj T*
+(attempt.) Tj T*
+() Tj T*
+(WHAT WENT WRONG) Tj T*
+(Staging and production shared a configuration file. The pull request was approved) Tj T*
+(without a second reviewer from the checkout team, and the connection-pool dashboard was) Tj T*
+(not linked from the alert, which slowed diagnosis by about 20 minutes.) Tj T*
+() Tj T*
+(ACTION ITEMS) Tj T*
+(1. Split staging and production configuration files \(owner: platform team, due 31) Tj T*
+(March\).) Tj T*
+(2. Require an approval from the owning team for production configuration changes.) Tj T*
+(3. Link the connection-pool dashboard from the checkout error-rate alert.) Tj T*
+(4. Add a load test that fails if the pool is smaller than 100 connections.) Tj T*
+ET
+endstream
+endobj
+xref
+0 11
+0000000000 65535 f 
+0000000015 00000 n 
+0000000054 00000 n 
+0000000125 00000 n 
+0000000174 00000 n 
+0000000244 00000 n 
+0000000376 00000 n 
+0000001208 00000 n 
+0000001340 00000 n 
+0000002205 00000 n 
+0000002338 00000 n 
+trailer
+<<
+/Size 11
+/Root 3 0 R
+/Info 1 0 R
+>>
+startxref
+3244
+%%EOF

@@ -1,0 +1,39 @@
+# Streamlit configuration (repository root, as Community Cloud requires).
+# Kept minimal so local runs behave as before; the public demo's read-only
+# behaviour is set by app/streamlit_public.py and configs/deploy/public_demo.yaml.
+
+[browser]
+gatherUsageStats = false
+
+[server]
+# Server-side cap (MB) on any st.file_uploader request body; Streamlit rejects
+# larger uploads with HTTP 413 before the app sees them (default 200). 10 MB
+# equals the local app's existing document limit (file_validation.py), so local
+# uploads that were accepted before are still accepted. The public demo's own
+# per-file limit for visitor PDFs is stricter (5 MB, enforced in the app).
+maxUploadSize = 10
+
+[client]
+# One designed (dark) theme: hide the menu whose only visitor-facing use is switching it.
+toolbarMode = "minimal"
+
+[theme]
+# Visual theme only (no effect on data, retrieval or the public demo's
+# configuration). "Modern AI Lab": matches the design tokens in app/ui/theme.py.
+base = "dark"
+primaryColor = "#8B7CF6"
+backgroundColor = "#0A0A0A"
+secondaryBackgroundColor = "#161616"
+textColor = "#CFCFCF"
+borderColor = "#2C2C2C"
+dataframeBorderColor = "#1F1F1F"
+dataframeHeaderBackgroundColor = "#111111"
+linkColor = "#B4AAFB"
+codeBackgroundColor = "#1A1A1A"
+codeTextColor = "#DADADA"
+font = "'Segoe UI Variable Text', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, 'Helvetica Neue', Arial, sans-serif"
+codeFont = "ui-monospace, 'Cascadia Mono', Consolas, 'SFMono-Regular', Menlo, 'Liberation Mono', monospace"
+baseRadius = "6px"
+buttonRadius = "6px"
+showWidgetBorder = true
+chartCategoricalColors = ["#EDEDED", "#7D7D7D", "#8B7CF6"]

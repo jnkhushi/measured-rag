@@ -1,0 +1,405 @@
+{
+  "published_schema": "measured_rag.published_report.v1",
+  "kind": "retrieval_eval",
+  "source": {
+    "original_path": "data/eval/runs/retrieval_eval_nist_v1.json",
+    "original_sha256": "97c42e929c8e0fc4fd2d65fa29c51ae600abf68c3531b14f9694cff6e5a15c2e"
+  },
+  "sanitization": [],
+  "report": {
+    "snapshot_id": "nist-only-snapshot-v1",
+    "top_k": 5,
+    "results": [
+      {
+        "query_id": "q-exact-001",
+        "query": "six CSF 2.0 Functions",
+        "strategy": "dense",
+        "retrieved_ids": [
+          "nist-csf-2.0-overview::chunk-0",
+          "nist-csf-2.0-overview::chunk-4",
+          "nist-csf-2.0-overview::chunk-3",
+          "nist-csf-2.0-overview::chunk-1",
+          "nist-csf-2.0-overview::chunk-2"
+        ],
+        "relevant_ids": [
+          "nist-csf-2.0-overview::chunk-0"
+        ],
+        "latency_ms": 1.5357000011135824,
+        "metrics": {
+          "recall_at_k": 1.0,
+          "precision_at_k": 0.2,
+          "mrr": 1.0,
+          "hit_rate_at_k": 1.0
+        }
+      },
+      {
+        "query_id": "q-exact-001",
+        "query": "six CSF 2.0 Functions",
+        "strategy": "bm25",
+        "retrieved_ids": [
+          "nist-csf-2.0-overview::chunk-0",
+          "nist-csf-2.0-overview::chunk-4",
+          "nist-csf-2.0-overview::chunk-1",
+          "nist-csf-2.0-overview::chunk-3",
+          "nist-csf-2.0-overview::chunk-2"
+        ],
+        "relevant_ids": [
+          "nist-csf-2.0-overview::chunk-0"
+        ],
+        "latency_ms": 0.4896000027656555,
+        "metrics": {
+          "recall_at_k": 1.0,
+          "precision_at_k": 0.2,
+          "mrr": 1.0,
+          "hit_rate_at_k": 1.0
+        }
+      },
+      {
+        "query_id": "q-exact-001",
+        "query": "six CSF 2.0 Functions",
+        "strategy": "hybrid",
+        "retrieved_ids": [
+          "nist-csf-2.0-overview::chunk-0",
+          "nist-csf-2.0-overview::chunk-4",
+          "nist-csf-2.0-overview::chunk-1",
+          "nist-csf-2.0-overview::chunk-3",
+          "nist-csf-2.0-overview::chunk-2"
+        ],
+        "relevant_ids": [
+          "nist-csf-2.0-overview::chunk-0"
+        ],
+        "latency_ms": 1.9900999977835454,
+        "metrics": {
+          "recall_at_k": 1.0,
+          "precision_at_k": 0.2,
+          "mrr": 1.0,
+          "hit_rate_at_k": 1.0
+        }
+      },
+      {
+        "query_id": "q-exact-002",
+        "query": "Govern (GV)",
+        "strategy": "dense",
+        "retrieved_ids": [
+          "nist-csf-2.0-overview::chunk-1",
+          "nist-csf-2.0-overview::chunk-2",
+          "nist-csf-2.0-overview::chunk-3",
+          "nist-csf-2.0-overview::chunk-0",
+          "nist-csf-2.0-overview::chunk-4"
+        ],
+        "relevant_ids": [
+          "nist-csf-2.0-overview::chunk-1"
+        ],
+        "latency_ms": 1.2749000015901402,
+        "metrics": {
+          "recall_at_k": 1.0,
+          "precision_at_k": 0.2,
+          "mrr": 1.0,
+          "hit_rate_at_k": 1.0
+        }
+      },
+      {
+        "query_id": "q-exact-002",
+        "query": "Govern (GV)",
+        "strategy": "bm25",
+        "retrieved_ids": [
+          "nist-csf-2.0-overview::chunk-1",
+          "nist-csf-2.0-overview::chunk-0",
+          "nist-csf-2.0-overview::chunk-2",
+          "nist-csf-2.0-overview::chunk-3",
+          "nist-csf-2.0-overview::chunk-4"
+        ],
+        "relevant_ids": [
+          "nist-csf-2.0-overview::chunk-1"
+        ],
+        "latency_ms": 0.23899999359855428,
+        "metrics": {
+          "recall_at_k": 1.0,
+          "precision_at_k": 0.2,
+          "mrr": 1.0,
+          "hit_rate_at_k": 1.0
+        }
+      },
+      {
+        "query_id": "q-exact-002",
+        "query": "Govern (GV)",
+        "strategy": "hybrid",
+        "retrieved_ids": [
+          "nist-csf-2.0-overview::chunk-1",
+          "nist-csf-2.0-overview::chunk-2",
+          "nist-csf-2.0-overview::chunk-0",
+          "nist-csf-2.0-overview::chunk-3",
+          "nist-csf-2.0-overview::chunk-4"
+        ],
+        "relevant_ids": [
+          "nist-csf-2.0-overview::chunk-1"
+        ],
+        "latency_ms": 1.8731000018306077,
+        "metrics": {
+          "recall_at_k": 1.0,
+          "precision_at_k": 0.2,
+          "mrr": 1.0,
+          "hit_rate_at_k": 1.0
+        }
+      },
+      {
+        "query_id": "q-semantic-001",
+        "query": "How does CSF help organizations communicate risk?",
+        "strategy": "dense",
+        "retrieved_ids": [
+          "nist-csf-2.0-overview::chunk-4",
+          "nist-csf-2.0-overview::chunk-3",
+          "nist-csf-2.0-overview::chunk-0",
+          "nist-csf-2.0-overview::chunk-2",
+          "nist-csf-2.0-overview::chunk-1"
+        ],
+        "relevant_ids": [
+          "nist-csf-2.0-overview::chunk-3"
+        ],
+        "latency_ms": 1.3144999975338578,
+        "metrics": {
+          "recall_at_k": 1.0,
+          "precision_at_k": 0.2,
+          "mrr": 0.5,
+          "hit_rate_at_k": 1.0
+        }
+      },
+      {
+        "query_id": "q-semantic-001",
+        "query": "How does CSF help organizations communicate risk?",
+        "strategy": "bm25",
+        "retrieved_ids": [
+          "nist-csf-2.0-overview::chunk-3",
+          "nist-csf-2.0-overview::chunk-0",
+          "nist-csf-2.0-overview::chunk-4",
+          "nist-csf-2.0-overview::chunk-2",
+          "nist-csf-2.0-overview::chunk-1"
+        ],
+        "relevant_ids": [
+          "nist-csf-2.0-overview::chunk-3"
+        ],
+        "latency_ms": 0.287499999103602,
+        "metrics": {
+          "recall_at_k": 1.0,
+          "precision_at_k": 0.2,
+          "mrr": 1.0,
+          "hit_rate_at_k": 1.0
+        }
+      },
+      {
+        "query_id": "q-semantic-001",
+        "query": "How does CSF help organizations communicate risk?",
+        "strategy": "hybrid",
+        "retrieved_ids": [
+          "nist-csf-2.0-overview::chunk-3",
+          "nist-csf-2.0-overview::chunk-4",
+          "nist-csf-2.0-overview::chunk-0",
+          "nist-csf-2.0-overview::chunk-2",
+          "nist-csf-2.0-overview::chunk-1"
+        ],
+        "relevant_ids": [
+          "nist-csf-2.0-overview::chunk-3"
+        ],
+        "latency_ms": 1.4309000034700148,
+        "metrics": {
+          "recall_at_k": 1.0,
+          "precision_at_k": 0.2,
+          "mrr": 1.0,
+          "hit_rate_at_k": 1.0
+        }
+      },
+      {
+        "query_id": "q-short-001",
+        "query": "Tiers",
+        "strategy": "dense",
+        "retrieved_ids": [
+          "nist-csf-2.0-overview::chunk-2",
+          "nist-csf-2.0-overview::chunk-3",
+          "nist-csf-2.0-overview::chunk-1",
+          "nist-csf-2.0-overview::chunk-0",
+          "nist-csf-2.0-overview::chunk-4"
+        ],
+        "relevant_ids": [
+          "nist-csf-2.0-overview::chunk-3"
+        ],
+        "latency_ms": 1.28269999549957,
+        "metrics": {
+          "recall_at_k": 1.0,
+          "precision_at_k": 0.2,
+          "mrr": 0.5,
+          "hit_rate_at_k": 1.0
+        }
+      },
+      {
+        "query_id": "q-short-001",
+        "query": "Tiers",
+        "strategy": "bm25",
+        "retrieved_ids": [
+          "nist-csf-2.0-overview::chunk-2",
+          "nist-csf-2.0-overview::chunk-3",
+          "nist-csf-2.0-overview::chunk-0",
+          "nist-csf-2.0-overview::chunk-1",
+          "nist-csf-2.0-overview::chunk-4"
+        ],
+        "relevant_ids": [
+          "nist-csf-2.0-overview::chunk-3"
+        ],
+        "latency_ms": 0.34720000257948413,
+        "metrics": {
+          "recall_at_k": 1.0,
+          "precision_at_k": 0.2,
+          "mrr": 0.5,
+          "hit_rate_at_k": 1.0
+        }
+      },
+      {
+        "query_id": "q-short-001",
+        "query": "Tiers",
+        "strategy": "hybrid",
+        "retrieved_ids": [
+          "nist-csf-2.0-overview::chunk-2",
+          "nist-csf-2.0-overview::chunk-3",
+          "nist-csf-2.0-overview::chunk-0",
+          "nist-csf-2.0-overview::chunk-1",
+          "nist-csf-2.0-overview::chunk-4"
+        ],
+        "relevant_ids": [
+          "nist-csf-2.0-overview::chunk-3"
+        ],
+        "latency_ms": 2.7113999967696145,
+        "metrics": {
+          "recall_at_k": 1.0,
+          "precision_at_k": 0.2,
+          "mrr": 0.5,
+          "hit_rate_at_k": 1.0
+        }
+      },
+      {
+        "query_id": "q-long-001",
+        "query": "What does CSF 2.0 say about integrating cybersecurity with enterprise risk management and supply chain risk management?",
+        "strategy": "dense",
+        "retrieved_ids": [
+          "nist-csf-2.0-overview::chunk-4",
+          "nist-csf-2.0-overview::chunk-3",
+          "nist-csf-2.0-overview::chunk-0",
+          "nist-csf-2.0-overview::chunk-1",
+          "nist-csf-2.0-overview::chunk-2"
+        ],
+        "relevant_ids": [
+          "nist-csf-2.0-overview::chunk-4"
+        ],
+        "latency_ms": 1.9080000056419522,
+        "metrics": {
+          "recall_at_k": 1.0,
+          "precision_at_k": 0.2,
+          "mrr": 1.0,
+          "hit_rate_at_k": 1.0
+        }
+      },
+      {
+        "query_id": "q-long-001",
+        "query": "What does CSF 2.0 say about integrating cybersecurity with enterprise risk management and supply chain risk management?",
+        "strategy": "bm25",
+        "retrieved_ids": [
+          "nist-csf-2.0-overview::chunk-4",
+          "nist-csf-2.0-overview::chunk-0",
+          "nist-csf-2.0-overview::chunk-3",
+          "nist-csf-2.0-overview::chunk-1",
+          "nist-csf-2.0-overview::chunk-2"
+        ],
+        "relevant_ids": [
+          "nist-csf-2.0-overview::chunk-4"
+        ],
+        "latency_ms": 0.4453000001376495,
+        "metrics": {
+          "recall_at_k": 1.0,
+          "precision_at_k": 0.2,
+          "mrr": 1.0,
+          "hit_rate_at_k": 1.0
+        }
+      },
+      {
+        "query_id": "q-long-001",
+        "query": "What does CSF 2.0 say about integrating cybersecurity with enterprise risk management and supply chain risk management?",
+        "strategy": "hybrid",
+        "retrieved_ids": [
+          "nist-csf-2.0-overview::chunk-4",
+          "nist-csf-2.0-overview::chunk-0",
+          "nist-csf-2.0-overview::chunk-3",
+          "nist-csf-2.0-overview::chunk-1",
+          "nist-csf-2.0-overview::chunk-2"
+        ],
+        "relevant_ids": [
+          "nist-csf-2.0-overview::chunk-4"
+        ],
+        "latency_ms": 2.1234000014374033,
+        "metrics": {
+          "recall_at_k": 1.0,
+          "precision_at_k": 0.2,
+          "mrr": 1.0,
+          "hit_rate_at_k": 1.0
+        }
+      },
+      {
+        "query_id": "q-noanswer-001",
+        "query": "What encryption algorithms does CSF 2.0 require?",
+        "strategy": "dense",
+        "retrieved_ids": [
+          "nist-csf-2.0-overview::chunk-0",
+          "nist-csf-2.0-overview::chunk-3",
+          "nist-csf-2.0-overview::chunk-4",
+          "nist-csf-2.0-overview::chunk-2",
+          "nist-csf-2.0-overview::chunk-1"
+        ],
+        "relevant_ids": [],
+        "latency_ms": 0.8354000019608065,
+        "metrics": {
+          "recall_at_k": null,
+          "precision_at_k": 0.0,
+          "mrr": 0.0,
+          "hit_rate_at_k": 0.0
+        }
+      },
+      {
+        "query_id": "q-noanswer-001",
+        "query": "What encryption algorithms does CSF 2.0 require?",
+        "strategy": "bm25",
+        "retrieved_ids": [
+          "nist-csf-2.0-overview::chunk-0",
+          "nist-csf-2.0-overview::chunk-4",
+          "nist-csf-2.0-overview::chunk-3",
+          "nist-csf-2.0-overview::chunk-2",
+          "nist-csf-2.0-overview::chunk-1"
+        ],
+        "relevant_ids": [],
+        "latency_ms": 0.3442999950493686,
+        "metrics": {
+          "recall_at_k": null,
+          "precision_at_k": 0.0,
+          "mrr": 0.0,
+          "hit_rate_at_k": 0.0
+        }
+      },
+      {
+        "query_id": "q-noanswer-001",
+        "query": "What encryption algorithms does CSF 2.0 require?",
+        "strategy": "hybrid",
+        "retrieved_ids": [
+          "nist-csf-2.0-overview::chunk-0",
+          "nist-csf-2.0-overview::chunk-3",
+          "nist-csf-2.0-overview::chunk-4",
+          "nist-csf-2.0-overview::chunk-2",
+          "nist-csf-2.0-overview::chunk-1"
+        ],
+        "relevant_ids": [],
+        "latency_ms": 2.1590999967884272,
+        "metrics": {
+          "recall_at_k": null,
+          "precision_at_k": 0.0,
+          "mrr": 0.0,
+          "hit_rate_at_k": 0.0
+        }
+      }
+    ]
+  }
+}
